@@ -1,26 +1,76 @@
 package com.drolando.mymusic
 
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
 import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import org.json.JSONArray
 
-/** Mantiene la música sonando con la pantalla apagada. */
+private const val AUDIO_LARGO = 10 * 60_000L
+
+/** Mantiene la música sonando, recuerda dónde ibas y actualiza el widget. */
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
+    private lateinit var player: ExoPlayer
+    private lateinit var biblioteca: Biblioteca
+    private val reloj = Handler(Looper.getMainLooper())
+    private var escuchado = 0L
+    private var contada = false
+    private var segundos = 0
+
+    private val cadaSegundo = object : Runnable {
+        override fun run() {
+            revisarTemporizador()
+            if (player.isPlaying) {
+                val uri = player.currentMediaItem?.mediaId
+                if (uri != null) {
+                    // Cuenta como escuchada al oír 30 segundos.
+                    escuchado += 1000
+                    if (!contada && escuchado >= 30_000) {
+                        biblioteca.contar(uri)
+                        contada = true
+                    }
+                    val total = player.duration
+                    if (total >= AUDIO_LARGO) {
+                        val donde = player.currentPosition
+                        biblioteca.marcar(uri, if (total - donde < 15_000) 0L else donde)
+                    }
+                }
+                if (++segundos % 5 == 0) guardarSesion()
+            }
+            reloj.postDelayed(this, 1000)
+        }
+    }
+
+    private fun revisarTemporizador() {
+        player.pauseAtEndOfMediaItems = Temporizador.alTerminarCancion
+        if (Temporizador.fin > 0L && SystemClock.elapsedRealtime() >= Temporizador.fin) {
+            player.pause()
+            Temporizador.cancelar()
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
+        biblioteca = Biblioteca(applicationContext)
         val audio = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
-        val player = ExoPlayer.Builder(this)
+        player = ExoPlayer.Builder(this)
             .setAudioAttributes(audio, true)      // pausa si entra una llamada
             .setHandleAudioBecomingNoisy(true)    // pausa al quitar audífonos
             .setWakeMode(C.WAKE_MODE_LOCAL)
@@ -28,7 +78,45 @@ class PlaybackService : MediaSessionService() {
         val sesionAudio = getSystemService(AudioManager::class.java).generateAudioSessionId()
         player.audioSessionId = sesionAudio
         Efectos.iniciar(this, sesionAudio)
+        restaurarSesion()
+
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                escuchado = 0L
+                contada = false
+            }
+
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int
+            ) {
+                if (reason == Player.DISCONTINUITY_REASON_AUTO_TRANSITION) {
+                    oldPosition.mediaItem?.let { biblioteca.marcar(it.mediaId, 0L) }
+                }
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) Temporizador.cancelar()
+            }
+
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.containsAny(
+                        Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_IS_PLAYING_CHANGED,
+                        Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_METADATA_CHANGED,
+                        Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED, Player.EVENT_REPEAT_MODE_CHANGED
+                    )
+                ) guardarSesion()
+            }
+        })
+
+        // Al tocar el reproductor de la barra del celular se abre la app.
+        val abrirApp = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
         session = MediaSession.Builder(this, player)
+            .setSessionActivity(abrirApp)
             .setCallback(object : MediaSession.Callback {
                 override fun onAddMediaItems(
                     mediaSession: MediaSession,
@@ -39,11 +127,58 @@ class PlaybackService : MediaSessionService() {
                 )
             })
             .build()
+        reloj.post(cadaSegundo)
+    }
+
+    private fun preferencias() = getSharedPreferences("sesion", Context.MODE_PRIVATE)
+
+    private fun guardarSesion() {
+        val cola = JSONArray()
+        for (i in 0 until player.mediaItemCount) cola.put(player.getMediaItemAt(i).mediaId)
+        val datos = player.currentMediaItem?.mediaMetadata
+        preferencias().edit()
+            .putString("cola", cola.toString())
+            .putInt("indice", player.currentMediaItemIndex)
+            .putLong("posicion", player.currentPosition)
+            .putBoolean("aleatorio", player.shuffleModeEnabled)
+            .putInt("repetir", player.repeatMode)
+            .putString("titulo", datos?.title?.toString())
+            .putString("artista", datos?.artist?.toString())
+            .putBoolean("sonando", player.isPlaying)
+            .apply()
+        MiWidget.actualizar(this)
+    }
+
+    /** Deja lista, en pausa, la canción y el minuto donde ibas. */
+    private fun restaurarSesion() {
+        runCatching {
+            val p = preferencias()
+            val cola = JSONArray(p.getString("cola", "[]"))
+            val porUri = biblioteca.cargar().associateBy { it.uri }
+            val actual = cola.optString(p.getInt("indice", 0))
+            val canciones = List(cola.length()) { cola.getString(it) }.mapNotNull { porUri[it] }
+            if (canciones.isEmpty()) return
+            val elementos = canciones.map {
+                MediaItem.Builder().setMediaId(it.uri).setUri(it.uri)
+                    .setMediaMetadata(MediaMetadata.Builder().setTitle(it.titulo).setArtist(it.artista).build())
+                    .build()
+            }
+            val indice = canciones.indexOfFirst { it.uri == actual }
+            player.setMediaItems(elementos, indice.coerceAtLeast(0), if (indice >= 0) p.getLong("posicion", 0L) else 0L)
+            player.shuffleModeEnabled = p.getBoolean("aleatorio", false)
+            player.repeatMode = p.getInt("repetir", Player.REPEAT_MODE_OFF)
+            player.prepare()
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
 
     override fun onDestroy() {
+        reloj.removeCallbacks(cadaSegundo)
+        guardarSesion()
+        preferencias().edit().putBoolean("sonando", false).apply()
+        MiWidget.actualizar(this)
+        Temporizador.cancelar()
         session?.run { player.release(); release() }
         session = null
         Efectos.liberar()

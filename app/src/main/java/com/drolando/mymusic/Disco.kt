@@ -80,7 +80,7 @@ private fun nivelesDeAudio(sonando: Boolean): FloatArray? {
 
 @Composable
 fun Disco(biblioteca: Biblioteca, control: MediaController?, cancion: Cancion, sonando: Boolean) {
-    val caratula by produceState<Pair<String, android.graphics.Bitmap?>?>(null, cancion.uri) {
+    val caratula by produceState<Pair<String, android.graphics.Bitmap?>?>(null, cancion.uri, Caratulas.version) {
         value = withContext(Dispatchers.IO) { cancion.uri to biblioteca.caratula(cancion.uri) }
     }
     val imagen = caratula?.takeIf { it.first == cancion.uri }?.second

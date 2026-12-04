@@ -7,11 +7,21 @@ import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.util.LruCache
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.io.File
+import java.util.UUID
 import android.provider.OpenableColumns
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Cancion(val uri: String, val titulo: String, val artista: String)
+data class Cancion(val uri: String, val titulo: String, val artista: String, val duracion: Long = 0L)
+
+/** Cambia cuando se elige una carátula, para volver a dibujarla. */
+object Caratulas {
+    var version by mutableStateOf(0)
+}
 
 /** Guarda la lista de canciones en el propio celular. */
 class Biblioteca(private val context: Context) {
@@ -49,14 +59,14 @@ class Biblioteca(private val context: Context) {
         val json = JSONArray(prefs.getString("canciones", "[]"))
         return List(json.length()) {
             val o = json.getJSONObject(it)
-            Cancion(o.getString("uri"), o.getString("titulo"), o.getString("artista"))
+            Cancion(o.getString("uri"), o.getString("titulo"), o.getString("artista"), o.optLong("duracion"))
         }
     }
 
     fun guardar(lista: List<Cancion>) {
         val json = JSONArray()
         lista.forEach {
-            json.put(JSONObject().put("uri", it.uri).put("titulo", it.titulo).put("artista", it.artista))
+            json.put(JSONObject().put("uri", it.uri).put("titulo", it.titulo).put("artista", it.artista).put("duracion", it.duracion))
         }
         prefs.edit().putString("canciones", json.toString()).apply()
     }
@@ -66,36 +76,100 @@ class Biblioteca(private val context: Context) {
         context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         var titulo: String? = null
         var artista: String? = null
+        var duracion = -1L
         val datos = MediaMetadataRetriever()
         try {
             datos.setDataSource(context, uri)
             titulo = datos.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
             artista = datos.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+            duracion = datos.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: -1L
         } catch (_: Exception) {
             // Sin etiquetas: se usa el nombre del archivo.
         } finally {
             datos.release()
         }
-        Nombres.limpiar(Cancion(uri.toString(), titulo ?: nombre(uri), artista ?: "Artista desconocido"))
+        Nombres.limpiar(Cancion(uri.toString(), titulo ?: nombre(uri), artista ?: "Artista desconocido", duracion))
     }.getOrNull()
 
     /** Carátula incluida en el audio, reducida para no gastar memoria. */
     fun caratula(uri: String, maximo: Int = 800): Bitmap? = runCatching {
+        val propia = archivoCaratula(uri)
+        if (propia.exists()) {
+            return@runCatching reducir(propia.readBytes(), maximo)
+        }
         val datos = MediaMetadataRetriever()
         try {
             datos.setDataSource(context, Uri.parse(uri))
-            datos.embeddedPicture?.let { bytes ->
-                val medidas = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, medidas)
-                var escala = 1
-                while (maxOf(medidas.outWidth, medidas.outHeight) / escala > maximo) escala *= 2
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
-                    BitmapFactory.Options().apply { inSampleSize = escala })
-            }
+            datos.embeddedPicture?.let { reducir(it, maximo) }
         } finally {
             datos.release()
         }
     }.getOrNull()
+
+    private fun reducir(bytes: ByteArray, maximo: Int): Bitmap? {
+        val medidas = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, medidas)
+        var escala = 1
+        while (maxOf(medidas.outWidth, medidas.outHeight) / escala > maximo) escala *= 2
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+            BitmapFactory.Options().apply { inSampleSize = escala })
+    }
+
+    private fun archivoCaratula(uri: String): File {
+        val carpeta = File(context.filesDir, "caratulas").apply { mkdirs() }
+        return File(carpeta, UUID.nameUUIDFromBytes(uri.toByteArray()).toString() + ".jpg")
+    }
+
+    /** Copia una imagen de la galería como carátula de la canción. */
+    fun ponerCaratula(uri: String, imagen: Uri): Boolean = runCatching {
+        val bytes = context.contentResolver.openInputStream(imagen)!!.use { it.readBytes() }
+        val mapa = reducir(bytes, 1000)!!
+        archivoCaratula(uri).outputStream().use { mapa.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        olvidarMiniatura(uri)
+    }.isSuccess
+
+    private fun olvidarMiniatura(uri: String) {
+        miniaturas.remove(uri)
+        sinCaratula.remove(uri)
+    }
+
+    fun duracionDe(uri: String): Long = runCatching {
+        val datos = MediaMetadataRetriever()
+        try {
+            datos.setDataSource(context, Uri.parse(uri))
+            datos.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: -1L
+        } finally {
+            datos.release()
+        }
+    }.getOrDefault(-1L)
+
+    // ---- Listas de reproducción ----
+    fun listas(): Map<String, List<String>> {
+        val json = JSONObject(prefs.getString("listas", "{}") ?: "{}")
+        return json.keys().asSequence().toList().sorted().associateWith { nombre ->
+            val a = json.getJSONArray(nombre)
+            List(a.length()) { a.getString(it) }
+        }
+    }
+
+    fun guardarListas(listas: Map<String, List<String>>) {
+        val json = JSONObject()
+        listas.forEach { (nombre, uris) -> json.put(nombre, JSONArray(uris)) }
+        prefs.edit().putString("listas", json.toString()).apply()
+    }
+
+    var orden: Int
+        get() = prefs.getInt("orden", 0)
+        set(valor) = prefs.edit().putInt("orden", valor).apply()
+
+    // ---- Veces escuchada y punto donde iba cada audio largo ----
+    private val escuchas = context.getSharedPreferences("escuchas", Context.MODE_PRIVATE)
+    private val marcas = context.getSharedPreferences("marcas", Context.MODE_PRIVATE)
+
+    fun conteos(): Map<String, Int> = escuchas.all.mapValues { (it.value as? Int) ?: 0 }
+    fun contar(uri: String) = escuchas.edit().putInt(uri, escuchas.getInt(uri, 0) + 1).apply()
+    fun marca(uri: String): Long = marcas.getLong(uri, 0L)
+    fun marcar(uri: String, ms: Long) = marcas.edit().putLong(uri, ms).apply()
 
     /** Quita la canción de My Music. El archivo original no se toca. */
     fun olvidar(uri: String) {
@@ -103,6 +177,10 @@ class Biblioteca(private val context: Context) {
             context.contentResolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         Letras.borrar(context, uri)
+        archivoCaratula(uri).delete()
+        olvidarMiniatura(uri)
+        escuchas.edit().remove(uri).apply()
+        marcas.edit().remove(uri).apply()
     }
 
     private fun nombre(uri: Uri): String =

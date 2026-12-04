@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun Miniatura(biblioteca: Biblioteca, uri: String) {
-    val imagen by produceState<android.graphics.Bitmap?>(null, uri) {
+    val imagen by produceState<android.graphics.Bitmap?>(null, uri, Caratulas.version) {
         value = withContext(Dispatchers.IO) { biblioteca.miniatura(uri) }
     }
     Box(

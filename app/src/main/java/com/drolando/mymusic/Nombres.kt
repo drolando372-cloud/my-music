@@ -26,7 +26,7 @@ object Nombres {
         }
     }
 
-    private fun plano(texto: String) =
+    fun plano(texto: String) =
         Normalizer.normalize(texto, Normalizer.Form.NFD).replace(Regex("""\p{Mn}+"""), "").lowercase()
 
     /** Búsqueda sin distinguir mayúsculas ni tildes. */

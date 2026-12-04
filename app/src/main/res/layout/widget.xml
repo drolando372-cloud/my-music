@@ -1,0 +1,18 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/raiz" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_fondo_0" android:gravity="center_vertical"
+    android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="6dp">
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1" android:orientation="vertical">
+        <TextView android:id="@+id/titulo" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:maxLines="1" android:ellipsize="end" android:textColor="#F5F2EA" android:textSize="15sp" android:textStyle="bold" />
+        <TextView android:id="@+id/artista" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:maxLines="1" android:ellipsize="end" android:textColor="#9A97A0" android:textSize="12sp" />
+    </LinearLayout>
+    <ImageButton android:id="@+id/anterior" android:layout_width="48dp" android:layout_height="48dp"
+        android:background="@android:color/transparent" android:src="@drawable/ic_anterior" android:contentDescription="Anterior" />
+    <ImageButton android:id="@+id/play" android:layout_width="48dp" android:layout_height="48dp"
+        android:background="@android:color/transparent" android:src="@drawable/ic_play" android:contentDescription="Reproducir o pausar" />
+    <ImageButton android:id="@+id/siguiente" android:layout_width="48dp" android:layout_height="48dp"
+        android:background="@android:color/transparent" android:src="@drawable/ic_siguiente" android:contentDescription="Siguiente" />
+</LinearLayout>

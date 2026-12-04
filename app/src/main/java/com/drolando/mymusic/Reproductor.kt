@@ -30,6 +30,8 @@ fun Reproductor(
     alCerrar: () -> Unit
 ) {
     var vista by remember { mutableStateOf("Disco") }
+    var temporizador by remember { mutableStateOf(false) }
+    if (temporizador) DialogoTemporizador { temporizador = false }
     var arrastre by remember(cancion.uri) { mutableStateOf<Float?>(null) }
     val context = LocalContext.current
     BackHandler(onBack = alCerrar)
@@ -86,6 +88,7 @@ fun Reproductor(
             BotonTexto(if (estado.aleatorio) "Aleatorio: sí" else "Aleatorio: no", estado.aleatorio) {
                 control?.let { it.shuffleModeEnabled = !estado.aleatorio }
             }
+            BotonTexto("⏾ Dormir", Temporizador.activo) { temporizador = true }
             BotonTexto(if (estado.repetir) "Repetir: sí" else "Repetir: no", estado.repetir) {
                 control?.let { it.repeatMode = if (estado.repetir) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ALL }
             }
