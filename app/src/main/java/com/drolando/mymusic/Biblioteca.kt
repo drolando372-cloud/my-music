@@ -2,6 +2,8 @@ package com.drolando.mymusic
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -47,6 +49,32 @@ class Biblioteca(private val context: Context) {
         }
         Cancion(uri.toString(), titulo ?: nombre(uri), artista ?: "Artista desconocido")
     }.getOrNull()
+
+    /** Carátula incluida en el audio, reducida para no gastar memoria. */
+    fun caratula(uri: String): Bitmap? = runCatching {
+        val datos = MediaMetadataRetriever()
+        try {
+            datos.setDataSource(context, Uri.parse(uri))
+            datos.embeddedPicture?.let { bytes ->
+                val medidas = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, medidas)
+                var escala = 1
+                while (maxOf(medidas.outWidth, medidas.outHeight) / escala > 1000) escala *= 2
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+                    BitmapFactory.Options().apply { inSampleSize = escala })
+            }
+        } finally {
+            datos.release()
+        }
+    }.getOrNull()
+
+    /** Quita la canción de My Music. El archivo original no se toca. */
+    fun olvidar(uri: String) {
+        runCatching {
+            context.contentResolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        Letras.borrar(context, uri)
+    }
 
     private fun nombre(uri: Uri): String =
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)

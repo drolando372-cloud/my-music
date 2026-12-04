@@ -36,11 +36,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private val Negro = Color(0xFF000000)
-private val Panel = Color(0xFF111111)
-private val Dorado = Color(0xFFFFD700)
-private val Rojo = Color(0xFFFF1744)
-
 class MainActivity : ComponentActivity() {
     private var futuro: ListenableFuture<MediaController>? = null
     private var control by mutableStateOf<MediaController?>(null)
@@ -50,7 +45,7 @@ class MainActivity : ComponentActivity() {
         val biblioteca = Biblioteca(applicationContext)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Dorado, background = Negro, surface = Negro)) {
-                Pantalla(biblioteca, control)
+                Surface(Modifier.fillMaxSize(), color = Negro) { Pantalla(biblioteca, control) }
             }
         }
     }
@@ -70,9 +65,31 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+data class Estado(
+    val actual: String? = null,
+    val sonando: Boolean = false,
+    val posicion: Long = 0L,
+    val duracion: Long = 0L,
+    val aleatorio: Boolean = false,
+    val repetir: Boolean = false
+)
+
+private fun elemento(c: Cancion): MediaItem = MediaItem.Builder()
+    .setMediaId(c.uri)
+    .setUri(c.uri)
+    .setMediaMetadata(MediaMetadata.Builder().setTitle(c.titulo).setArtist(c.artista).build())
+    .build()
+
+private fun posicionEnCola(control: MediaController, uri: String): Int? =
+    (0 until control.mediaItemCount).firstOrNull { control.getMediaItemAt(it).mediaId == uri }
+
 @Composable
 private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
     var canciones by remember { mutableStateOf(biblioteca.cargar()) }
+    var abierto by remember { mutableStateOf(false) }
+    var editando by remember { mutableStateOf<Cancion?>(null) }
+    var quitando by remember { mutableStateOf<Cancion?>(null) }
+    var estado by remember { mutableStateOf(Estado()) }
     val tareas = rememberCoroutineScope()
 
     val elegir = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -83,107 +100,143 @@ private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
         }
     }
 
-    // Estado del reproductor, actualizado dos veces por segundo.
-    var actual by remember { mutableStateOf<String?>(null) }
-    var sonando by remember { mutableStateOf(false) }
-    var posicion by remember { mutableStateOf(0L) }
-    var duracion by remember { mutableStateOf(0L) }
-    var aleatorio by remember { mutableStateOf(false) }
-    var repetir by remember { mutableStateOf(false) }
-    var arrastre by remember { mutableStateOf<Float?>(null) }
-
     LaunchedEffect(control) {
         while (control != null) {
-            actual = control.currentMediaItem?.mediaId
-            sonando = control.isPlaying
-            posicion = control.currentPosition
-            duracion = control.duration.coerceAtLeast(0L)
-            aleatorio = control.shuffleModeEnabled
-            repetir = control.repeatMode == Player.REPEAT_MODE_ALL
-            delay(500)
+            estado = Estado(
+                actual = control.currentMediaItem?.mediaId,
+                sonando = control.isPlaying,
+                posicion = control.currentPosition,
+                duracion = control.duration.coerceAtLeast(0L),
+                aleatorio = control.shuffleModeEnabled,
+                repetir = control.repeatMode == Player.REPEAT_MODE_ALL
+            )
+            delay(200)
         }
     }
 
     fun reproducir(indice: Int) {
         val c = control ?: return
-        val elementos = canciones.map {
-            MediaItem.Builder()
-                .setMediaId(it.uri)
-                .setMediaMetadata(MediaMetadata.Builder().setTitle(it.titulo).setArtist(it.artista).build())
-                .build()
-        }
-        c.setMediaItems(elementos, indice, 0L)
+        c.setMediaItems(canciones.map { elemento(it) }, indice, 0L)
         c.prepare()
         c.play()
     }
 
-    Column(Modifier.fillMaxSize().background(Negro).safeDrawingPadding().padding(16.dp)) {
-        Text(
-            "My Music",
-            style = TextStyle(color = Dorado, fontSize = 34.sp, fontWeight = FontWeight.Bold,
-                shadow = Shadow(color = Rojo, blurRadius = 28f))
-        )
-        Spacer(Modifier.height(12.dp))
-        BotonNeon("+ Agregar canciones") { elegir.launch(arrayOf("audio/*")) }
-        Spacer(Modifier.height(12.dp))
+    val actual = canciones.firstOrNull { it.uri == estado.actual }
 
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (canciones.isEmpty()) {
-                item { Text("Aún no hay canciones.", color = Color.Gray) }
+    if (abierto && actual != null) {
+        Reproductor(biblioteca, control, actual, estado) { abierto = false }
+    } else {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().padding(16.dp)) {
+            Text(
+                "My Music",
+                style = TextStyle(color = Dorado, fontSize = 34.sp, fontWeight = FontWeight.Bold,
+                    shadow = Shadow(color = Rojo, blurRadius = 28f))
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(onClick = { elegir.launch(arrayOf("audio/*")) }, border = BorderStroke(2.dp, Rojo)) {
+                Text("+ Agregar canciones", color = Dorado, fontSize = 18.sp)
             }
-            itemsIndexed(canciones, key = { _, c -> c.uri }) { indice, cancion ->
-                val activa = cancion.uri == actual
-                Column(
+            Spacer(Modifier.height(12.dp))
+
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (canciones.isEmpty()) {
+                    item { Text("Aún no hay canciones.", color = Color.Gray) }
+                }
+                itemsIndexed(canciones, key = { _, c -> c.uri }) { indice, cancion ->
+                    val activa = cancion.uri == estado.actual
+                    var menu by remember { mutableStateOf(false) }
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .border(1.dp, if (activa) Rojo else Dorado.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                            .background(Panel, RoundedCornerShape(12.dp))
+                            .clickable { reproducir(indice) }
+                            .padding(start = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
+                            Text(cancion.titulo, color = if (activa) Rojo else Dorado, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(cancion.artista, color = Color.Gray, fontSize = 13.sp, maxLines = 1)
+                        }
+                        Box {
+                            TextButton(onClick = { menu = true }) { Text("⋮", color = Dorado, fontSize = 22.sp) }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                DropdownMenuItem(text = { Text("Editar nombre y artista") },
+                                    onClick = { menu = false; editando = cancion })
+                                DropdownMenuItem(text = { Text("Quitar de My Music") },
+                                    onClick = { menu = false; quitando = cancion })
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (actual != null) {
+                Spacer(Modifier.height(8.dp))
+                Row(
                     Modifier.fillMaxWidth()
-                        .border(1.dp, if (activa) Rojo else Dorado.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                        .background(Panel, RoundedCornerShape(12.dp))
-                        .clickable { reproducir(indice) }
-                        .padding(12.dp)
+                        .border(2.dp, Rojo, RoundedCornerShape(18.dp))
+                        .background(Panel, RoundedCornerShape(18.dp))
+                        .clickable { abierto = true }
+                        .padding(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(cancion.titulo, color = if (activa) Rojo else Dorado, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(cancion.artista, color = Color.Gray, fontSize = 13.sp, maxLines = 1)
+                    Column(Modifier.weight(1f)) {
+                        Text(actual.titulo, color = Dorado, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Toca para abrir el reproductor", color = Color.Gray, fontSize = 12.sp)
+                    }
+                    BotonRedondo(if (estado.sonando) Icono.PAUSA else Icono.PLAY, 48.dp) {
+                        control?.let { if (it.isPlaying) it.pause() else it.play() }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    BotonRedondo(Icono.SIGUIENTE, 48.dp) { control?.seekToNext() }
                 }
             }
         }
+    }
 
-        Slider(
-            value = arrastre ?: if (duracion > 0) posicion.toFloat() / duracion else 0f,
-            onValueChange = { arrastre = it },
-            onValueChangeFinished = {
-                arrastre?.let { control?.seekTo((it * duracion).toLong()) }
-                arrastre = null
+    editando?.let { cancion ->
+        var titulo by remember(cancion.uri) { mutableStateOf(cancion.titulo) }
+        var artista by remember(cancion.uri) { mutableStateOf(cancion.artista) }
+        AlertDialog(
+            onDismissRequest = { editando = null },
+            title = { Text("Editar canción") },
+            text = {
+                Column {
+                    OutlinedTextField(titulo, { titulo = it }, label = { Text("Nombre") }, singleLine = true)
+                    OutlinedTextField(artista, { artista = it }, label = { Text("Artista") }, singleLine = true)
+                }
             },
-            colors = SliderDefaults.colors(thumbColor = Rojo, activeTrackColor = Dorado)
+            confirmButton = {
+                BotonTexto("Guardar") {
+                    val nueva = cancion.copy(
+                        titulo = titulo.trim().ifEmpty { cancion.titulo },
+                        artista = artista.trim().ifEmpty { "Artista desconocido" }
+                    )
+                    canciones = canciones.map { if (it.uri == nueva.uri) nueva else it }
+                    biblioteca.guardar(canciones)
+                    control?.let { c -> posicionEnCola(c, nueva.uri)?.let { c.replaceMediaItem(it, elemento(nueva)) } }
+                    editando = null
+                }
+            },
+            dismissButton = { BotonTexto("Cancelar") { editando = null } }
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(tiempo(posicion), color = Color.Gray, fontSize = 12.sp)
-            Text(tiempo(duracion), color = Color.Gray, fontSize = 12.sp)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            BotonNeon("⏮") { control?.seekToPrevious() }
-            BotonNeon(if (sonando) "⏸" else "▶") { control?.let { if (it.isPlaying) it.pause() else it.play() } }
-            BotonNeon("⏭") { control?.seekToNext() }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            TextButton({ control?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled } }) {
-                Text(if (aleatorio) "Aleatorio: sí" else "Aleatorio: no", color = if (aleatorio) Rojo else Dorado)
-            }
-            TextButton({
-                control?.let { it.repeatMode = if (repetir) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ALL }
-            }) {
-                Text(if (repetir) "Repetir: sí" else "Repetir: no", color = if (repetir) Rojo else Dorado)
-            }
-        }
+    }
+
+    quitando?.let { cancion ->
+        AlertDialog(
+            onDismissRequest = { quitando = null },
+            title = { Text("¿Quitar canción?") },
+            text = { Text("${cancion.titulo}\n\nSe quita de My Music junto con su letra guardada. El archivo sigue en tu celular.") },
+            confirmButton = {
+                BotonTexto("Quitar", true) {
+                    control?.let { c -> posicionEnCola(c, cancion.uri)?.let { c.removeMediaItem(it) } }
+                    canciones = canciones.filterNot { it.uri == cancion.uri }
+                    biblioteca.guardar(canciones)
+                    biblioteca.olvidar(cancion.uri)
+                    quitando = null
+                }
+            },
+            dismissButton = { BotonTexto("Cancelar") { quitando = null } }
+        )
     }
 }
-
-@Composable
-private fun BotonNeon(texto: String, alPulsar: () -> Unit) {
-    OutlinedButton(
-        onClick = alPulsar,
-        border = BorderStroke(2.dp, Rojo),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = Dorado)
-    ) { Text(texto, fontSize = 18.sp) }
-}
-
-private fun tiempo(ms: Long): String = "%d:%02d".format(ms / 60000, ms / 1000 % 60)

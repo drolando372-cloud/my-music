@@ -1,5 +1,6 @@
 package com.drolando.mymusic
 
+import android.media.AudioManager
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -24,6 +25,9 @@ class PlaybackService : MediaSessionService() {
             .setHandleAudioBecomingNoisy(true)    // pausa al quitar audífonos
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
+        val sesionAudio = getSystemService(AudioManager::class.java).generateAudioSessionId()
+        player.audioSessionId = sesionAudio
+        Efectos.iniciar(this, sesionAudio)
         session = MediaSession.Builder(this, player)
             .setCallback(object : MediaSession.Callback {
                 override fun onAddMediaItems(
@@ -42,6 +46,7 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         session?.run { player.release(); release() }
         session = null
+        Efectos.liberar()
         super.onDestroy()
     }
 }
