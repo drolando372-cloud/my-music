@@ -67,7 +67,7 @@ private fun Letra(control: MediaController?, cancion: Cancion, estado: Estado) {
             ) {
                 Text("Toca MARCAR cuando empiece:", color = Color.Gray)
                 Spacer(Modifier.height(12.dp))
-                Text(frases.getOrElse(enCurso.size) { "" }, color = Dorado, fontSize = 22.sp, textAlign = TextAlign.Center)
+                Text(frases.getOrElse(enCurso.size) { "" }, color = Texto, fontSize = 22.sp, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(8.dp))
                 Text(frases.getOrElse(enCurso.size + 1) { "(fin)" }, color = Color.Gray, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(16.dp))
@@ -106,10 +106,10 @@ private fun Letra(control: MediaController?, cancion: Cancion, estado: Estado) {
                             .clickable(enabled = linea.ms != null) { linea.ms?.let { control?.seekTo(it) } }
                             .padding(vertical = 6.dp),
                         style = TextStyle(
-                            color = if (es) Dorado else if (sincronizada) Color.Gray else Color.White,
+                            color = if (es) Principal else if (sincronizada) Color.Gray else Color.White,
                             fontSize = if (es) 23.sp else 17.sp,
                             textAlign = TextAlign.Center,
-                            shadow = if (es) Shadow(color = Rojo, blurRadius = 24f) else null
+                            shadow = if (es) Shadow(color = Acento, blurRadius = 24f) else null
                         )
                     )
                 }

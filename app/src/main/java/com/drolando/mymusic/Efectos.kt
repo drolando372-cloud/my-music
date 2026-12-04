@@ -12,6 +12,8 @@ object Efectos {
     private var bajos: BassBoost? = null
     private var prefs: SharedPreferences? = null
 
+    var sesion = 0
+        private set
     var activo = false
         private set
     var fuerzaBajos = 0
@@ -32,6 +34,7 @@ object Efectos {
 
     fun iniciar(context: Context, sesion: Int) {
         liberar()
+        this.sesion = sesion
         val p = context.getSharedPreferences("ecualizador", Context.MODE_PRIVATE)
         prefs = p
         eq = runCatching { Equalizer(0, sesion) }.getOrNull()

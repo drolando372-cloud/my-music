@@ -22,11 +22,11 @@ fun VistaEcualizador() {
     val activo = remember(cambios) { Efectos.activo }
     val niveles = remember(cambios) { List(Efectos.bandas()) { Efectos.nivel(it) } }
     val bajos = remember(cambios) { Efectos.fuerzaBajos }
-    val colores = SliderDefaults.colors(thumbColor = Rojo, activeTrackColor = Dorado)
+    val colores = SliderDefaults.colors(thumbColor = Acento, activeTrackColor = Principal)
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Ecualizador", Modifier.weight(1f), color = Dorado, fontSize = 18.sp)
+            Text("Ecualizador", Modifier.weight(1f), color = Texto, fontSize = 18.sp)
             Switch(activo, { Efectos.activar(it); cambios++ })
         }
         Row(Modifier.horizontalScroll(rememberScrollState())) {
@@ -47,7 +47,7 @@ fun VistaEcualizador() {
         }
         if (Efectos.hayBajos) {
             Spacer(Modifier.height(8.dp))
-            Text("Refuerzo de bajos: ${bajos / 10}%", color = Dorado)
+            Text("Refuerzo de bajos: ${bajos / 10}%", color = Texto)
             Slider(
                 value = bajos.toFloat(),
                 onValueChange = { Efectos.ponerBajos(it.toInt()); cambios++ },
