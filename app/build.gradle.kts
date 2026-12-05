@@ -11,8 +11,8 @@ android {
         applicationId = "com.drolando.mymusic"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4"
+        versionCode = 5
+        versionName = "0.5"
     }
     // Clave fija de PRUEBA: permite actualizar la app sin perder la biblioteca.
     signingConfigs {

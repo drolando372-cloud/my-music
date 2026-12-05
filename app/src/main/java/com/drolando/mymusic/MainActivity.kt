@@ -14,6 +14,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -54,7 +56,21 @@ class MainActivity : ComponentActivity() {
         biblioteca.limpiarAntiguas()
         Tema.indice = biblioteca.estilo.coerceIn(0, Tema.estilos.lastIndex)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Principal, background = Negro, surface = Negro)) {
+            val letra = if (Tema.actual.retro) FontFamily.Monospace else FontFamily.Default
+            val base = Typography()
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Principal, onPrimary = Negro, background = Negro, surface = Negro, onSurface = Texto,
+                    surfaceContainerHigh = Panel, surfaceContainer = Panel
+                ),
+                typography = base.copy(
+                    bodyLarge = base.bodyLarge.copy(fontFamily = letra),
+                    bodyMedium = base.bodyMedium.copy(fontFamily = letra),
+                    bodySmall = base.bodySmall.copy(fontFamily = letra),
+                    labelLarge = base.labelLarge.copy(fontFamily = letra),
+                    headlineSmall = base.headlineSmall.copy(fontFamily = letra)
+                )
+            ) {
                 Surface(Modifier.fillMaxSize(), color = Negro) { Pantalla(biblioteca, control) }
             }
         }
@@ -107,6 +123,7 @@ private fun total(ms: Long): String {
 private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
     var canciones by remember { mutableStateOf(biblioteca.cargar()) }
     var abierto by remember { mutableStateOf(false) }
+    var vistaInicial by remember { mutableStateOf("Disco") }
     var editando by remember { mutableStateOf<Cancion?>(null) }
     var quitando by remember { mutableStateOf<Cancion?>(null) }
     var estado by remember { mutableStateOf(Estado()) }
@@ -250,7 +267,7 @@ private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
     val actual = canciones.firstOrNull { it.uri == estado.actual }
 
     if (abierto && actual != null) {
-        Reproductor(biblioteca, control, actual, estado) { abierto = false }
+        Reproductor(biblioteca, control, actual, estado, vistaInicial) { abierto = false }
     } else {
         Column(Modifier.fillMaxSize().fondoNeon().safeDrawingPadding().padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -310,6 +327,12 @@ private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
                         if (i >= 0) tareas.launch { lista.animateScrollToItem(i) }
                     }
                     BotonTexto("+ Agregar") { elegir.launch(arrayOf("audio/*")) }
+                    BotonTexto("⚗ Laboratorio") {
+                        if (actual != null) {
+                            vistaInicial = "Lab"
+                            abierto = true
+                        } else Toast.makeText(context, "Pon una canción para entrar al laboratorio", Toast.LENGTH_SHORT).show()
+                    }
                     if (filtro in listas) BotonTexto("Eliminar lista", true) { borrarLista = true }
                 }
             }
@@ -326,10 +349,10 @@ private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
                     var menu by remember { mutableStateOf(false) }
                     Row(
                         Modifier.fillMaxWidth()
-                            .background(Panel, RoundedCornerShape(14.dp))
+                            .background(Panel, RoundedCornerShape(Tema.esquina))
                             .then(
-                                if (activa) Modifier.neon(Acento, 14.dp)
-                                else Modifier.border(1.dp, Principal.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
+                                if (activa) Modifier.neon(Acento, Tema.esquina)
+                                else Modifier.border(1.dp, Principal.copy(alpha = 0.22f), RoundedCornerShape(Tema.esquina))
                             )
                             .combinedClickable(
                                 onClick = { if (seleccion.isEmpty()) reproducir(indice) else marcarSeleccion(cancion.uri) },
@@ -388,9 +411,9 @@ private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
                 Spacer(Modifier.height(8.dp))
                 Row(
                     Modifier.fillMaxWidth()
-                        .background(Panel, RoundedCornerShape(18.dp))
-                        .neon(Acento, 18.dp)
-                        .clickable { abierto = true }
+                        .background(Panel, RoundedCornerShape(Tema.esquina))
+                        .neon(Acento, Tema.esquina)
+                        .clickable { vistaInicial = "Disco"; abierto = true }
                         .padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -413,12 +436,15 @@ private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
             onDismissRequest = { ajustes = false },
             title = { Text("Elige tu estilo") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(
+                    Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()).padding(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Tema.estilos.forEachIndexed { i, opcion ->
                         Row(
                             Modifier.fillMaxWidth()
-                                .background(Panel, RoundedCornerShape(14.dp))
-                                .neon(opcion.principal, 14.dp)
+                                .background(Panel, RoundedCornerShape(Tema.esquina))
+                                .neon(opcion.principal, Tema.esquina)
                                 .clickable { Tema.indice = i; biblioteca.estilo = i; MiWidget.actualizar(context) }
                                 .padding(16.dp),
                             verticalAlignment = Alignment.CenterVertically

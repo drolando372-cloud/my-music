@@ -18,6 +18,8 @@ import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import org.json.JSONArray
+import java.util.concurrent.Executors
+import kotlin.math.pow
 
 private const val AUDIO_LARGO = 10 * 60_000L
 
@@ -34,6 +36,7 @@ class PlaybackService : MediaSessionService() {
     private val cadaSegundo = object : Runnable {
         override fun run() {
             revisarTemporizador()
+            revisarSonido()
             if (player.isPlaying) {
                 val uri = player.currentMediaItem?.mediaId
                 if (uri != null) {
@@ -55,6 +58,26 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
+    private lateinit var volumen: Volumen
+    private val medidor = Executors.newSingleThreadExecutor()
+    private val intentadas = mutableSetOf<String>()
+
+    /** Aplica el ecualizador de la canción y, si está activa, la normalización. */
+    private fun revisarSonido() {
+        val uri = player.currentMediaItem?.mediaId
+        Efectos.cambiarCancion(uri)
+        var db = 0f
+        if (volumen.normalizar && uri != null) {
+            val medida = volumen.medida(uri)
+            if (medida != null) db = Dsp.ganancia(medida.rms, medida.pico)
+            else if (intentadas.add(uri)) medidor.execute { volumen.medir(uri) }
+        }
+        // Las fuertes se bajan; las suaves se realzan.
+        val nivel = if (db < 0) 10f.pow(db / 20f) else 1f
+        if (player.volume != nivel) player.volume = nivel
+        Efectos.realzar(if (db > 0) (db * 100).toInt() else 0)
+    }
+
     private fun revisarTemporizador() {
         player.pauseAtEndOfMediaItems = Temporizador.alTerminarCancion
         if (Temporizador.fin > 0L && SystemClock.elapsedRealtime() >= Temporizador.fin) {
@@ -66,6 +89,7 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         biblioteca = Biblioteca(applicationContext)
+        volumen = Volumen(applicationContext)
         val audio = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -84,6 +108,7 @@ class PlaybackService : MediaSessionService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 escuchado = 0L
                 contada = false
+                revisarSonido()
             }
 
             override fun onPositionDiscontinuity(
@@ -175,6 +200,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         reloj.removeCallbacks(cadaSegundo)
+        medidor.shutdownNow()
         guardarSesion()
         preferencias().edit().putBoolean("sonando", false).apply()
         MiWidget.actualizar(this)

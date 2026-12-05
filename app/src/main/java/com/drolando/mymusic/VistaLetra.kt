@@ -106,7 +106,7 @@ private fun Letra(control: MediaController?, cancion: Cancion, estado: Estado) {
                             .clickable(enabled = linea.ms != null) { linea.ms?.let { control?.seekTo(it) } }
                             .padding(vertical = 6.dp),
                         style = TextStyle(
-                            color = if (es) Principal else if (sincronizada) Color.Gray else Color.White,
+                            color = if (es) Principal else if (sincronizada) Gris else Texto,
                             fontSize = if (es) 23.sp else 17.sp,
                             textAlign = TextAlign.Center,
                             shadow = if (es) Shadow(color = Acento, blurRadius = 24f) else null

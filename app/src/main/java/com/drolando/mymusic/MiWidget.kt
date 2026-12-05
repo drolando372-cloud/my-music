@@ -28,7 +28,11 @@ class MiWidget : AppWidgetProvider() {
             val vistas = RemoteViews(context.packageName, R.layout.widget)
             vistas.setInt(
                 R.id.raiz, "setBackgroundResource",
-                when (estilo) { 1 -> R.drawable.widget_fondo_1; 2 -> R.drawable.widget_fondo_2; else -> R.drawable.widget_fondo_0 }
+                listOf(
+                    R.drawable.widget_fondo_0, R.drawable.widget_fondo_1, R.drawable.widget_fondo_2,
+                    R.drawable.widget_fondo_3, R.drawable.widget_fondo_4, R.drawable.widget_fondo_5,
+                    R.drawable.widget_fondo_6, R.drawable.widget_fondo_7, R.drawable.widget_fondo_8
+                ).getOrElse(estilo) { R.drawable.widget_fondo_0 }
             )
             vistas.setTextViewText(R.id.titulo, titulo ?: "My Music")
             vistas.setTextViewText(R.id.artista, sesion.getString("artista", null) ?: "Toca para elegir música")

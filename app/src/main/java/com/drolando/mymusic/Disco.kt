@@ -1,10 +1,5 @@
 package com.drolando.mymusic
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.media.audiofx.Visualizer
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -25,7 +20,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.media3.session.MediaController
 import kotlin.math.*
@@ -34,57 +28,14 @@ import kotlinx.coroutines.withContext
 
 private const val BARRAS = 36
 
-/** Niveles reales de la música; null si no hay permiso o el celular no lo permite. */
-@Composable
-private fun nivelesDeAudio(sonando: Boolean): FloatArray? {
-    val context = LocalContext.current
-    var permiso by remember {
-        mutableStateOf(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
-    }
-    val pedir = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permiso = it }
-    LaunchedEffect(Unit) { if (!permiso) pedir.launch(Manifest.permission.RECORD_AUDIO) }
-
-    var niveles by remember { mutableStateOf<FloatArray?>(null) }
-    DisposableEffect(permiso, sonando) {
-        var visor: Visualizer? = null
-        if (permiso && sonando) {
-            runCatching {
-                val nuevo = Visualizer(Efectos.sesion)
-                visor = nuevo
-                nuevo.setCaptureSize(Visualizer.getCaptureSizeRange()[1])
-                nuevo.setDataCaptureListener(object : Visualizer.OnDataCaptureListener {
-                    override fun onWaveFormDataCapture(v: Visualizer?, onda: ByteArray?, hz: Int) {}
-                    override fun onFftDataCapture(v: Visualizer?, fft: ByteArray?, hz: Int) {
-                        if (fft == null) return
-                        val tope = fft.size / 6
-                        val antes = niveles
-                        niveles = FloatArray(BARRAS) { i ->
-                            // reparto logarítmico: más detalle en los graves
-                            val k = tope.toDouble().pow(i.toDouble() / BARRAS).toInt().coerceIn(1, fft.size / 2 - 1)
-                            val fuerza = hypot(fft[2 * k].toFloat(), fft[2 * k + 1].toFloat())
-                            val nivel = (ln(1f + fuerza) / ln(128f)).coerceIn(0f, 1f)
-                            maxOf(nivel, (antes?.get(i) ?: 0f) * 0.75f)
-                        }
-                    }
-                }, Visualizer.getMaxCaptureRate(), false, true)
-                nuevo.setEnabled(true)
-            }
-        }
-        onDispose {
-            runCatching { visor?.setEnabled(false); visor?.release() }
-            niveles = null
-        }
-    }
-    return niveles
-}
-
 @Composable
 fun Disco(biblioteca: Biblioteca, control: MediaController?, cancion: Cancion, sonando: Boolean) {
     val caratula by produceState<Pair<String, android.graphics.Bitmap?>?>(null, cancion.uri, Caratulas.version) {
         value = withContext(Dispatchers.IO) { cancion.uri to biblioteca.caratula(cancion.uri) }
     }
     val imagen = caratula?.takeIf { it.first == cancion.uri }?.second
-    val reales = nivelesDeAudio(sonando)
+    val senal = capturarAudio(sonando)
+    var verCaratula by remember(cancion.uri) { mutableStateOf(false) }
 
     val giro = remember { Animatable(0f) }
     LaunchedEffect(sonando) {
@@ -110,14 +61,17 @@ fun Disco(biblioteca: Biblioteca, control: MediaController?, cancion: Cancion, s
         },
         contentAlignment = Alignment.Center
     ) {
-        Box(Modifier.aspectRatio(1f), contentAlignment = Alignment.Center) {
+        if (Tema.actual.retro) {
+            // Al tocar el dibujo se alterna con la carátula.
+            ArteTema(sonando, senal, fase, if (verCaratula) imagen else null) { verCaratula = !verCaratula }
+        } else Box(Modifier.aspectRatio(1f), contentAlignment = Alignment.Center) {
             // Barras alrededor del disco
             Canvas(Modifier.fillMaxSize()) {
                 val radio = size.minDimension / 2
+                val reales = alturas(senal, BARRAS, sonando, fase)
                 for (i in 0 until BARRAS * 2) {
                     val banda = if (i < BARRAS) i else BARRAS * 2 - 1 - i
-                    val nivel = reales?.get(banda)
-                        ?: if (sonando) 0.25f + 0.35f * abs(sin(fase * 2 + banda * 0.55f)) else 0.08f
+                    val nivel = reales[banda]
                     val angulo = (i + 0.5f) / (BARRAS * 2) * 2 * PI.toFloat() - PI.toFloat() / 2
                     val direccion = Offset(cos(angulo), sin(angulo))
                     val desde = center + direccion * (radio * 0.79f)

@@ -181,6 +181,8 @@ class Biblioteca(private val context: Context) {
         olvidarMiniatura(uri)
         escuchas.edit().remove(uri).apply()
         marcas.edit().remove(uri).apply()
+        context.getSharedPreferences("eq_canciones", Context.MODE_PRIVATE).edit().remove(uri).apply()
+        context.getSharedPreferences("volumen", Context.MODE_PRIVATE).edit().remove(uri).apply()
     }
 
     private fun nombre(uri: Uri): String =

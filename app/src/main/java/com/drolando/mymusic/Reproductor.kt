@@ -27,9 +27,10 @@ fun Reproductor(
     control: MediaController?,
     cancion: Cancion,
     estado: Estado,
+    vistaInicial: String,
     alCerrar: () -> Unit
 ) {
-    var vista by remember { mutableStateOf("Disco") }
+    var vista by remember { mutableStateOf(vistaInicial) }
     var temporizador by remember { mutableStateOf(false) }
     if (temporizador) DialogoTemporizador { temporizador = false }
     var arrastre by remember(cancion.uri) { mutableStateOf<Float?>(null) }
@@ -49,7 +50,7 @@ fun Reproductor(
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             BotonTexto("‹ Lista", alPulsar = alCerrar)
-            listOf("Disco", "Letra", "Ecualizador").forEach {
+            listOf("Disco", "Letra", "Lab").forEach {
                 BotonTexto(it, vista == it) { vista = it }
             }
         }
@@ -57,14 +58,16 @@ fun Reproductor(
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when (vista) {
                 "Letra" -> VistaLetra(control, cancion, estado)
-                "Ecualizador" -> VistaEcualizador()
+                "Lab" -> Laboratorio(cancion, estado.sonando)
                 else -> Disco(biblioteca, control, cancion, estado.sonando)
             }
         }
 
-        Text(cancion.titulo, color = Texto, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-        Text(cancion.artista, color = Color.Gray, maxLines = 1)
+        if (vista != "Lab") {
+            Text(cancion.titulo, color = Texto, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            Text(cancion.artista, color = Gris, maxLines = 1)
+        } else Text(cancion.titulo, color = Gris, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         BarraNeon(
             valor = arrastre ?: if (estado.duracion > 0) (estado.posicion.toFloat() / estado.duracion).coerceIn(0f, 1f) else 0f,
             alCambiar = { arrastre = it },
@@ -74,8 +77,8 @@ fun Reproductor(
             }
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(tiempo(estado.posicion), color = Color.Gray, fontSize = 12.sp)
-            Text(tiempo(estado.duracion), color = Color.Gray, fontSize = 12.sp)
+            Text(tiempo(estado.posicion), color = Gris, fontSize = 12.sp)
+            Text(tiempo(estado.duracion), color = Gris, fontSize = 12.sp)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             BotonRedondo(Icono.ANTERIOR) { control?.seekToPrevious() }

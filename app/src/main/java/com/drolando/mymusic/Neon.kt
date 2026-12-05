@@ -28,23 +28,52 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-data class Estilo(val nombre: String, val principal: Color, val acento: Color)
+/** Dibujo principal del reproductor en cada tema. */
+enum class Arte { VINILO, ANTENA_ROJA, LLUVIA, SONAR, PAISAJE, ANTENA_AMBAR, CINTA }
+
+data class Estilo(
+    val nombre: String,
+    val principal: Color,
+    val acento: Color,
+    val arte: Arte = Arte.VINILO,
+    val fondo: Color = Color(0xFF07070A),
+    val panel: Color = Color(0xFF121217),
+    val texto: Color = Color(0xFFF5F2EA),
+    val gris: Color = Color(0xFF9A97A0)
+) {
+    val retro get() = arte != Arte.VINILO
+}
 
 object Tema {
+    // El orden no se cambia: la app guarda el número del estilo elegido.
     val estilos = listOf(
         Estilo("Oro y rubí", Color(0xFFFFC65C), Color(0xFFFF2D55)),
         Estilo("Rojo neón", Color(0xFFFF1F4B), Color(0xFFFF6A3D)),
-        Estilo("Cian y magenta", Color(0xFF21E6FF), Color(0xFFFF2BD6))
+        Estilo("Cian y magenta", Color(0xFF21E6FF), Color(0xFFFF2BD6)),
+        Estilo("Terminal soviética", Color(0xFFFF3B30), Color(0xFFFF6A4D), Arte.ANTENA_ROJA,
+            Color(0xFF0D0404), Color(0xFF1A0807), Color(0xFFFFD9D2), Color(0xFFB58078)),
+        Estilo("Matrix digital", Color(0xFF39FF5A), Color(0xFF9DFF3A), Arte.LLUVIA,
+            Color(0xFF020A03), Color(0xFF07150A), Color(0xFFD5FFDB), Color(0xFF6FA978)),
+        Estilo("Radar naval", Color(0xFF28E0F0), Color(0xFF5CF2FF), Arte.SONAR,
+            Color(0xFF02090C), Color(0xFF07161B), Color(0xFFD8FBFF), Color(0xFF6FA3AD)),
+        Estilo("Industrial CRT", Color(0xFF2EA8FF), Color(0xFF54D2FF), Arte.PAISAJE,
+            Color(0xFF03070F), Color(0xFF0A1322), Color(0xFFDCEEFF), Color(0xFF7394B5)),
+        Estilo("Comando ámbar", Color(0xFFFFA51E), Color(0xFFFFC24D), Arte.ANTENA_AMBAR,
+            Color(0xFF0C0701), Color(0xFF191005), Color(0xFFFFE9C2), Color(0xFFB08E5A)),
+        Estilo("Analógico vintage", Color(0xFFE6CF9A), Color(0xFFD9A45B), Arte.CINTA,
+            Color(0xFF100D08), Color(0xFF1D1810), Color(0xFFF6ECD2), Color(0xFFA89A7C))
     )
     var indice by mutableStateOf(0)
+    val actual get() = estilos[indice]
+    val esquina: Dp get() = if (actual.retro) 5.dp else 14.dp
 }
 
-val Principal: Color get() = Tema.estilos[Tema.indice].principal
-val Acento: Color get() = Tema.estilos[Tema.indice].acento
-val Negro = Color(0xFF07070A)
-val Panel = Color(0xFF121217)
-val Texto = Color(0xFFF5F2EA)
-val Gris = Color(0xFF9A97A0)
+val Principal: Color get() = Tema.actual.principal
+val Acento: Color get() = Tema.actual.acento
+val Negro: Color get() = Tema.actual.fondo
+val Panel: Color get() = Tema.actual.panel
+val Texto: Color get() = Tema.actual.texto
+val Gris: Color get() = Tema.actual.gris
 
 /** Borde con halo de luz (el halo se ve desde Android 9). */
 fun Modifier.neon(color: Color, esquina: Dp, grosor: Dp = 1.5.dp): Modifier = drawBehind {
@@ -62,6 +91,15 @@ fun Modifier.fondoNeon(): Modifier = drawBehind {
     drawRect(Negro)
     val centro = Offset(size.width / 2, size.height * 0.3f)
     drawRect(Brush.radialGradient(listOf(Acento.copy(alpha = 0.16f), Color.Transparent), centro, size.width))
+    if (Tema.actual.retro) {
+        // líneas de pantalla antigua
+        val paso = 4.dp.toPx()
+        var y = 0f
+        while (y < size.height) {
+            drawLine(Principal.copy(alpha = 0.045f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+            y += paso
+        }
+    }
 }
 
 @Composable
