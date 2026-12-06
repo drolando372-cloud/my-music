@@ -258,7 +258,7 @@ fun BotonTexto(texto: String, marcado: Boolean = false, alPulsar: () -> Unit) =
 fun BotonAccion(texto: String, modifier: Modifier = Modifier, activo: Boolean = true, alPulsar: () -> Unit) {
     val forma = RoundedCornerShape(Tema.esquina)
     Box(
-        modifier.pulsar(if (activo) alPulsar else {}).clip(forma)
+        modifier.pulsar { if (activo) alPulsar() }.clip(forma)
             .background(if (activo) Principal else Gris.copy(alpha = 0.25f))
             .padding(horizontal = 18.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
