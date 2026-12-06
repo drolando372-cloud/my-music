@@ -1,6 +1,8 @@
 package com.drolando.mymusic
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -48,7 +50,7 @@ fun Reproductor(
         Modifier.fillMaxSize().fondoNeon().safeDrawingPadding().padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             BotonTexto("‹ Lista", alPulsar = alCerrar)
             listOf("Disco", "Letra", "Lab").forEach {
                 BotonTexto(it, vista == it) { vista = it }
@@ -56,10 +58,12 @@ fun Reproductor(
         }
 
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            when (vista) {
-                "Letra" -> VistaLetra(control, cancion, estado)
-                "Lab" -> Laboratorio(cancion, estado.sonando)
-                else -> Disco(biblioteca, control, cancion, estado.sonando)
+            Crossfade(vista, animationSpec = tween(260), label = "vista") { v ->
+                when (v) {
+                    "Letra" -> VistaLetra(control, cancion, estado)
+                    "Lab" -> Laboratorio(cancion, estado.sonando)
+                    else -> Disco(biblioteca, control, cancion, estado.sonando)
+                }
             }
         }
 

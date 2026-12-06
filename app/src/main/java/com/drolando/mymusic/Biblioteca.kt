@@ -18,6 +18,11 @@ import org.json.JSONObject
 
 data class Cancion(val uri: String, val titulo: String, val artista: String, val duracion: Long = 0L)
 
+/** Sube cuando entra una canción nueva a la biblioteca desde otra pantalla (por ejemplo, una copia mejorada). */
+object Cambios {
+    var version by mutableStateOf(0)
+}
+
 /** Cambia cuando se elige una carátula, para volver a dibujarla. */
 object Caratulas {
     var version by mutableStateOf(0)
@@ -41,8 +46,17 @@ class Biblioteca(private val context: Context) {
     }
 
     var estilo: Int
-        get() = prefs.getInt("estilo", 0)
-        set(valor) = prefs.edit().putInt("estilo", valor).apply()
+        get() = estiloGuardado(context).coerceIn(0, Tema.estilos.lastIndex)
+        set(valor) = prefs.edit().putInt("estilo6", valor).apply()
+
+    companion object {
+        /** Estilo elegido. La v6 quitó tres estilos al inicio: el número viejo se corre tres lugares. */
+        fun estiloGuardado(context: Context): Int {
+            val p = context.getSharedPreferences("biblioteca", Context.MODE_PRIVATE)
+            if (p.contains("estilo6")) return p.getInt("estilo6", 0)
+            return (p.getInt("estilo", 3) - 3).coerceAtLeast(0)
+        }
+    }
 
     var favoritas: Set<String>
         get() = prefs.getStringSet("favoritas", emptySet())?.toSet() ?: emptySet()
@@ -127,6 +141,15 @@ class Biblioteca(private val context: Context) {
         archivoCaratula(uri).outputStream().use { mapa.compress(Bitmap.CompressFormat.JPEG, 90, it) }
         olvidarMiniatura(uri)
     }.isSuccess
+
+    /** Copia la carátula de una canción a otra (por ejemplo, a su copia mejorada). */
+    fun copiarCaratula(origen: String, destino: String) {
+        runCatching {
+            val imagen = caratula(origen, 1000) ?: return
+            archivoCaratula(destino).outputStream().use { imagen.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            olvidarMiniatura(destino)
+        }
+    }
 
     private fun olvidarMiniatura(uri: String) {
         miniaturas.remove(uri)

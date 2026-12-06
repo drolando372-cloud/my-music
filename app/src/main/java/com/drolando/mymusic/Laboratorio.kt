@@ -37,9 +37,10 @@ private const val BARRAS_ESPECTRO = 40
 @Composable
 fun Laboratorio(cancion: Cancion, sonando: Boolean) {
     var pestana by remember { mutableStateOf("Analizador") }
+    val context = LocalContext.current
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            listOf("Analizador", "Ecualizador", "Volumen", "Info").forEach {
+            listOf("Analizador", "Ecualizador", "Volumen", "Info", "Restore").forEach {
                 BotonTexto(if (pestana == it) "[$it]" else it, pestana == it) { pestana = it }
             }
         }
@@ -48,6 +49,7 @@ fun Laboratorio(cancion: Cancion, sonando: Boolean) {
                 "Analizador" -> Analizador(sonando)
                 "Ecualizador" -> PanelEcualizador()
                 "Volumen" -> PanelVolumen(cancion)
+                "Restore" -> PanelRestore(cancion, remember { Biblioteca(context.applicationContext) })
                 else -> PanelInfo(cancion)
             }
         }
@@ -55,10 +57,10 @@ fun Laboratorio(cancion: Cancion, sonando: Boolean) {
 }
 
 @Composable
-private fun Marco(titulo: String, contenido: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(6.dp).neon(Principal.copy(alpha = 0.7f), Tema.esquina, 1.dp).background(Panel).padding(10.dp)) {
-        Text(titulo.uppercase(), color = Principal, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
+fun Marco(titulo: String, contenido: @Composable ColumnScope.() -> Unit) {
+    Tarjeta(Modifier.padding(vertical = 5.dp)) {
+        Text(titulo.uppercase(), color = Principal, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Spacer(Modifier.height(8.dp))
         contenido()
     }
 }
@@ -142,7 +144,7 @@ private fun Analizador(sonando: Boolean) {
 }
 
 @Composable
-private fun Dato(nombre: String, valor: String) {
+fun Dato(nombre: String, valor: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(nombre, color = Gris, fontSize = 13.sp)
         Text(valor, color = Texto, fontSize = 13.sp, modifier = Modifier.padding(start = 12.dp))
@@ -150,7 +152,7 @@ private fun Dato(nombre: String, valor: String) {
 }
 
 @Composable
-private fun Medidor(nombre: String, porciento: Int) {
+fun Medidor(nombre: String, porciento: Int) {
     Dato(nombre, "$porciento %")
     Box(Modifier.fillMaxWidth().height(6.dp).background(Negro)) {
         Box(Modifier.fillMaxWidth(porciento.coerceIn(0, 100) / 100f).fillMaxHeight().background(Principal))
@@ -246,7 +248,7 @@ private fun PanelEcualizador() {
 }
 
 @Composable
-private fun Interruptor(texto: String, marcado: Boolean, alCambiar: (Boolean) -> Unit) {
+fun Interruptor(texto: String, marcado: Boolean, alCambiar: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Text(texto, color = Texto)
         Switch(checked = marcado, onCheckedChange = alCambiar)
@@ -359,12 +361,13 @@ private fun leerInfo(context: Context, cancion: Cancion): List<Pair<String, Stri
     return lista
 }
 
-private fun nombreFormato(tipo: String): String = when (tipo) {
+fun nombreFormato(tipo: String): String = when (tipo) {
     "audio/mpeg" -> "MP3"
     "audio/mp4a-latm" -> "AAC"
     "audio/flac" -> "FLAC"
     "audio/raw" -> "WAV / PCM"
     "audio/vorbis" -> "OGG Vorbis"
     "audio/opus" -> "Opus"
+    "audio/alac" -> "ALAC"
     else -> tipo.removePrefix("audio/")
 }

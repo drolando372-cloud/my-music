@@ -1,18 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/raiz" android:layout_width="match_parent" android:layout_height="match_parent"
     android:background="@drawable/widget_fondo_0" android:gravity="center_vertical"
-    android:orientation="horizontal" android:paddingStart="16dp" android:paddingEnd="6dp">
-    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
-        android:layout_weight="1" android:orientation="vertical">
+    android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="4dp"
+    android:paddingTop="6dp" android:paddingBottom="6dp">
+    <ImageView android:id="@+id/linea" android:layout_width="3dp" android:layout_height="match_parent"
+        android:layout_marginEnd="8dp" android:background="#FFFFC65C" android:contentDescription="@null" />
+    <ImageView android:id="@+id/caratula" android:layout_width="48dp" android:layout_height="48dp"
+        android:padding="1dp" android:scaleType="centerCrop" android:background="@drawable/widget_marco_0"
+        android:src="@drawable/widget_nota" android:contentDescription="Carátula" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+        android:layout_marginStart="10dp" android:orientation="vertical">
+        <TextView android:id="@+id/etiqueta" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:maxLines="1" android:ellipsize="end" android:fontFamily="monospace" android:letterSpacing="0.1"
+            android:textColor="#FFFFC65C" android:textSize="9sp" android:textStyle="bold" />
         <TextView android:id="@+id/titulo" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:maxLines="1" android:ellipsize="end" android:textColor="#F5F2EA" android:textSize="15sp" android:textStyle="bold" />
         <TextView android:id="@+id/artista" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:maxLines="1" android:ellipsize="end" android:textColor="#9A97A0" android:textSize="12sp" />
     </LinearLayout>
-    <ImageButton android:id="@+id/anterior" android:layout_width="48dp" android:layout_height="48dp"
+    <ImageButton android:id="@+id/anterior" android:layout_width="40dp" android:layout_height="40dp"
         android:background="@android:color/transparent" android:src="@drawable/ic_anterior" android:contentDescription="Anterior" />
-    <ImageButton android:id="@+id/play" android:layout_width="48dp" android:layout_height="48dp"
-        android:background="@android:color/transparent" android:src="@drawable/ic_play" android:contentDescription="Reproducir o pausar" />
-    <ImageButton android:id="@+id/siguiente" android:layout_width="48dp" android:layout_height="48dp"
+    <ImageButton android:id="@+id/play" android:layout_width="44dp" android:layout_height="44dp"
+        android:background="@drawable/widget_play_0" android:padding="8dp" android:src="@drawable/ic_play"
+        android:contentDescription="Reproducir o pausar" />
+    <ImageButton android:id="@+id/siguiente" android:layout_width="40dp" android:layout_height="40dp"
         android:background="@android:color/transparent" android:src="@drawable/ic_siguiente" android:contentDescription="Siguiente" />
 </LinearLayout>

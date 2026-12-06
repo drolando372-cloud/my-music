@@ -3,6 +3,16 @@ package com.drolando.mymusic
 import android.content.ComponentName
 import android.os.Bundle
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -55,13 +65,33 @@ class MainActivity : ComponentActivity() {
         val biblioteca = Biblioteca(applicationContext)
         biblioteca.limpiarAntiguas()
         Tema.indice = biblioteca.estilo.coerceIn(0, Tema.estilos.lastIndex)
+        MiWidget.actualizar(applicationContext)
         setContent {
-            val letra = if (Tema.actual.retro) FontFamily.Monospace else FontFamily.Default
+            // Reloj de las animaciones de fondo (unos 30 cuadros por segundo; se detiene si la app no se ve).
+            LaunchedEffect(Unit) {
+                var antes = 0L
+                while (true) withFrameNanos { ahora ->
+                    if (antes == 0L) antes = ahora
+                    val dt = (ahora - antes) / 1e9f
+                    if (dt >= 0.033f) {
+                        Tema.tiempo += dt
+                        antes = ahora
+                    }
+                }
+            }
+            val letra = Tema.actual.fuente
+            val esquina = Tema.esquina
             val base = Typography()
             MaterialTheme(
                 colorScheme = darkColorScheme(
-                    primary = Principal, onPrimary = Negro, background = Negro, surface = Negro, onSurface = Texto,
+                    primary = Principal, onPrimary = Negro, secondary = Acento, background = Negro, surface = Negro,
+                    onSurface = Texto, onSurfaceVariant = Gris, outline = Principal.copy(alpha = 0.4f),
                     surfaceContainerHigh = Panel, surfaceContainer = Panel
+                ),
+                shapes = Shapes(
+                    extraSmall = RoundedCornerShape(esquina), small = RoundedCornerShape(esquina),
+                    medium = RoundedCornerShape(esquina), large = RoundedCornerShape(esquina),
+                    extraLarge = RoundedCornerShape(esquina)
                 ),
                 typography = base.copy(
                     bodyLarge = base.bodyLarge.copy(fontFamily = letra),
@@ -144,7 +174,11 @@ private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
     val context = LocalContext.current
     var favoritas by remember { mutableStateOf(biblioteca.favoritas) }
     var ajustes by remember { mutableStateOf(false) }
+    var restaurar by remember { mutableStateOf(false) }
     val lista = rememberLazyListState()
+
+    // Una copia mejorada (u otra pantalla) añadió canciones: se vuelve a leer la biblioteca.
+    LaunchedEffect(Cambios.version) { if (Cambios.version > 0) canciones = biblioteca.cargar() }
 
     // Las canciones nuevas y las antiguas sin duración se miden en segundo plano.
     LaunchedEffect(Unit) {
@@ -265,167 +299,219 @@ private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
     BackHandler(enabled = seleccion.isNotEmpty()) { seleccion = emptySet() }
 
     val actual = canciones.firstOrNull { it.uri == estado.actual }
+    val destino = when {
+        restaurar -> 2
+        abierto && actual != null -> 1
+        else -> 0
+    }
 
-    if (abierto && actual != null) {
-        Reproductor(biblioteca, control, actual, estado, vistaInicial) { abierto = false }
-    } else {
-        Column(Modifier.fillMaxSize().fondoNeon().safeDrawingPadding().padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "My Music", Modifier.weight(1f),
-                    style = TextStyle(color = Texto, fontSize = 34.sp, fontWeight = FontWeight.Bold,
-                        shadow = Shadow(color = Acento, blurRadius = 36f))
-                )
-                BotonTexto("⏾", Temporizador.activo) { temporizador = true }
-                BotonTexto("🎨 Estilo") { ajustes = true }
-            }
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                busqueda, { busqueda = it }, Modifier.fillMaxWidth(), singleLine = true,
-                placeholder = { Text("Buscar canción o artista") },
-                trailingIcon = { if (busqueda.isNotEmpty()) BotonTexto("✕") { busqueda = "" } }
-            )
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
-                BotonTexto("Todas", filtro == TODAS) { filtro = TODAS }
-                BotonTexto("★ Favoritas", filtro == FAVORITAS) { filtro = FAVORITAS }
-                listas.keys.forEach { nombre -> BotonTexto(nombre, filtro == nombre) { filtro = nombre } }
-                BotonTexto("+ Lista") { nuevaLista = true }
-            }
-            if (seleccion.isNotEmpty()) {
-                Text("${seleccion.size} seleccionadas", color = Texto)
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    BotonTexto("Marcar todas") { seleccion = visibles.map { it.uri }.toSet() }
-                    BotonTexto("A lista") { paraLista = seleccion }
-                    if (filtro in listas) BotonTexto("Sacar de la lista") { sacarDeLista(seleccion) }
-                    BotonTexto("Quitar", true) { quitarVarias = true }
-                    BotonTexto("Cancelar") { seleccion = emptySet() }
-                }
+    AnimatedContent(
+        targetState = destino,
+        transitionSpec = {
+            if (targetState > initialState) {
+                (fadeIn(tween(280)) + slideInVertically(tween(280)) { it / 12 }) togetherWith fadeOut(tween(160))
             } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "${visibles.size} canciones · ${total(visibles.sumOf { it.duracion.coerceAtLeast(0L) })}",
-                        Modifier.weight(1f), color = Gris, fontSize = 13.sp
-                    )
-                    Box {
-                        BotonTexto("${ORDENES[orden]} ▾") { menuOrden = true }
-                        DropdownMenu(expanded = menuOrden, onDismissRequest = { menuOrden = false }) {
-                            ORDENES.forEachIndexed { i, nombre ->
-                                DropdownMenuItem(text = { Text(nombre) }, onClick = {
-                                    orden = i
-                                    biblioteca.orden = i
-                                    menuOrden = false
-                                    tareas.launch { lista.scrollToItem(0) }
-                                })
-                            }
-                        }
-                    }
-                }
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    BotonTexto("⤨ Al azar") { alAzar() }
-                    BotonTexto("◎ Actual") {
-                        val i = visibles.indexOfFirst { it.uri == estado.actual }
-                        if (i >= 0) tareas.launch { lista.animateScrollToItem(i) }
-                    }
-                    BotonTexto("+ Agregar") { elegir.launch(arrayOf("audio/*")) }
-                    BotonTexto("⚗ Laboratorio") {
-                        if (actual != null) {
-                            vistaInicial = "Lab"
-                            abierto = true
-                        } else Toast.makeText(context, "Pon una canción para entrar al laboratorio", Toast.LENGTH_SHORT).show()
-                    }
-                    if (filtro in listas) BotonTexto("Eliminar lista", true) { borrarLista = true }
-                }
+                fadeIn(tween(240)) togetherWith (fadeOut(tween(200)) + slideOutVertically(tween(200)) { it / 12 })
             }
-
-            LazyColumn(
-                Modifier.weight(1f), state = lista,
-                contentPadding = PaddingValues(4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (visibles.isEmpty()) {
-                    item { Text("No hay canciones para mostrar.", color = Gris) }
-                }
-                itemsIndexed(visibles, key = { _, c -> c.uri }) { indice, cancion ->
-                    val activa = cancion.uri == estado.actual
-                    var menu by remember { mutableStateOf(false) }
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .background(Panel, RoundedCornerShape(Tema.esquina))
-                            .then(
-                                if (activa) Modifier.neon(Acento, Tema.esquina)
-                                else Modifier.border(1.dp, Principal.copy(alpha = 0.22f), RoundedCornerShape(Tema.esquina))
-                            )
-                            .combinedClickable(
-                                onClick = { if (seleccion.isEmpty()) reproducir(indice) else marcarSeleccion(cancion.uri) },
-                                onLongClick = { marcarSeleccion(cancion.uri) }
-                            )
-                            .padding(start = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (seleccion.isNotEmpty()) {
-                            Checkbox(cancion.uri in seleccion, { marcarSeleccion(cancion.uri) })
-                        }
-                        Miniatura(biblioteca, cancion.uri)
-                        Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 12.dp)) {
-                            Text(cancion.titulo, color = if (activa) Principal else Texto, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            val veces = conteos[cancion.uri] ?: 0
-                            val detalle = buildString {
-                                if (cancion.duracion > 0) append(tiempo(cancion.duracion)).append(" · ")
-                                if (orden == 3) append("$veces veces · ")
-                                append(cancion.artista)
-                            }
-                            Text(detalle, color = Gris, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        val favorita = cancion.uri in favoritas
+        },
+        label = "pantallas"
+    ) { pantalla ->
+        if (pantalla == 2) {
+            PantallaRestore(canciones, biblioteca) { restaurar = false }
+        } else if (pantalla == 1 && actual != null) {
+            Reproductor(biblioteca, control, actual, estado, vistaInicial) { abierto = false }
+        } else {
+            val forma = RoundedCornerShape(Tema.esquina)
+            Column(Modifier.fillMaxSize().fondoNeon().safeDrawingPadding().padding(horizontal = 16.dp)) {
+                // ---- Cabecera ----
+                Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
                         Text(
-                            if (favorita) "★" else "☆",
-                            Modifier.clickable { alternarFavorita(cancion.uri) }.padding(8.dp),
-                            color = if (favorita) Principal else Gris, fontSize = 22.sp
+                            "My Music",
+                            style = TextStyle(color = Texto, fontSize = 32.sp, fontWeight = FontWeight.Bold,
+                                shadow = Shadow(color = Acento, blurRadius = 30f))
+                        )
+                        Text("${Tema.actual.etiqueta}  ·  ${visibles.size} canciones", color = Gris, fontSize = 12.sp)
+                    }
+                    Chip("⏾", Temporizador.activo) { temporizador = true }
+                    Spacer(Modifier.width(4.dp))
+                    Chip("🎨") { ajustes = true }
+                }
+                OutlinedTextField(
+                    busqueda, { busqueda = it }, Modifier.fillMaxWidth(), singleLine = true,
+                    shape = forma,
+                    placeholder = { Text("Buscar canción o artista") },
+                    leadingIcon = { Text("⌕", color = Gris, fontSize = 20.sp) },
+                    trailingIcon = { if (busqueda.isNotEmpty()) Chip("✕") { busqueda = "" } },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Acento, unfocusedBorderColor = Principal.copy(alpha = 0.3f), cursorColor = Acento,
+                        focusedContainerColor = Panel, unfocusedContainerColor = Panel
+                    )
+                )
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
+                    Chip("Todas", filtro == TODAS, Modifier.padding(end = 6.dp)) { filtro = TODAS }
+                    Chip("★ Favoritas", filtro == FAVORITAS, Modifier.padding(end = 6.dp)) { filtro = FAVORITAS }
+                    listas.keys.forEach { nombre -> Chip(nombre, filtro == nombre, Modifier.padding(end = 6.dp)) { filtro = nombre } }
+                    Chip("+ Lista") { nuevaLista = true }
+                }
+                if (seleccion.isNotEmpty()) {
+                    Tarjeta(Modifier.padding(bottom = 6.dp), resaltada = true) {
+                        Text("${seleccion.size} seleccionadas", color = Texto, fontWeight = FontWeight.Bold)
+                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Chip("Marcar todas") { seleccion = visibles.map { it.uri }.toSet() }
+                            Chip("A lista") { paraLista = seleccion }
+                            if (filtro in listas) Chip("Sacar de la lista") { sacarDeLista(seleccion) }
+                            Chip("Quitar", true) { quitarVarias = true }
+                            Chip("Cancelar") { seleccion = emptySet() }
+                        }
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "${visibles.size} canciones · ${total(visibles.sumOf { it.duracion.coerceAtLeast(0L) })}",
+                            Modifier.weight(1f), color = Gris, fontSize = 13.sp
                         )
                         Box {
-                            TextButton(onClick = { menu = true }) { Text("⋮", color = Texto, fontSize = 22.sp) }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                DropdownMenuItem(text = { Text("Editar nombre y artista") },
-                                    onClick = { menu = false; editando = cancion })
-                                DropdownMenuItem(text = { Text("Añadir a una lista") },
-                                    onClick = { menu = false; paraLista = setOf(cancion.uri) })
-                                if (filtro in listas) {
-                                    DropdownMenuItem(text = { Text("Sacar de esta lista") },
-                                        onClick = { menu = false; sacarDeLista(setOf(cancion.uri)) })
+                            Chip("${ORDENES[orden]} ▾") { menuOrden = true }
+                            DropdownMenu(expanded = menuOrden, onDismissRequest = { menuOrden = false }) {
+                                ORDENES.forEachIndexed { i, nombre ->
+                                    DropdownMenuItem(text = { Text(nombre) }, onClick = {
+                                        orden = i
+                                        biblioteca.orden = i
+                                        menuOrden = false
+                                        tareas.launch { lista.scrollToItem(0) }
+                                    })
                                 }
-                                DropdownMenuItem(text = { Text("Elegir carátula") }, onClick = {
-                                    menu = false
-                                    destinoCaratula = cancion.uri
-                                    elegirImagen.launch(arrayOf("image/*"))
-                                })
-                                DropdownMenuItem(text = { Text("Seleccionar varias") },
-                                    onClick = { menu = false; marcarSeleccion(cancion.uri) })
-                                DropdownMenuItem(text = { Text("Quitar de My Music") },
-                                    onClick = { menu = false; quitando = cancion })
+                            }
+                        }
+                    }
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Chip("⤨ Al azar") { alAzar() }
+                        Chip("◎ Actual") {
+                            val i = visibles.indexOfFirst { it.uri == estado.actual }
+                            if (i >= 0) tareas.launch { lista.animateScrollToItem(i) }
+                        }
+                        Chip("+ Agregar") { elegir.launch(arrayOf("audio/*")) }
+                        Chip("⚗ Laboratorio") {
+                            if (actual != null) {
+                                vistaInicial = "Lab"
+                                abierto = true
+                            } else Toast.makeText(context, "Pon una canción para entrar al laboratorio", Toast.LENGTH_SHORT).show()
+                        }
+                        Chip("✦ Audio Restore", true) { restaurar = true }
+                        if (filtro in listas) Chip("Eliminar lista", true) { borrarLista = true }
+                    }
+                }
+
+                // ---- Lista ----
+                LazyColumn(
+                    Modifier.weight(1f), state = lista,
+                    contentPadding = PaddingValues(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (visibles.isEmpty()) {
+                        item { Text("No hay canciones para mostrar.", color = Gris) }
+                    }
+                    itemsIndexed(visibles, key = { _, c -> c.uri }) { indice, cancion ->
+                        val activa = cancion.uri == estado.actual
+                        var menu by remember { mutableStateOf(false) }
+                        Row(
+                            Modifier.fillMaxWidth().animateItem()
+                                .then(if (activa) Modifier.neon(Acento, Tema.esquina) else Modifier)
+                                .clip(forma)
+                                .background(if (activa) Acento.copy(alpha = 0.10f) else Panel)
+                                .border(1.dp, if (activa) Acento else Principal.copy(alpha = 0.2f), forma)
+                                .combinedClickable(
+                                    onClick = { if (seleccion.isEmpty()) reproducir(indice) else marcarSeleccion(cancion.uri) },
+                                    onLongClick = { marcarSeleccion(cancion.uri) }
+                                )
+                                .padding(start = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (seleccion.isNotEmpty()) {
+                                Checkbox(cancion.uri in seleccion, { marcarSeleccion(cancion.uri) })
+                            }
+                            Miniatura(biblioteca, cancion.uri)
+                            Column(Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (activa) {
+                                        BarrasMini(estado.sonando)
+                                        Spacer(Modifier.width(6.dp))
+                                    }
+                                    Text(cancion.titulo, color = if (activa) Principal else Texto, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                val veces = conteos[cancion.uri] ?: 0
+                                val detalle = buildString {
+                                    if (cancion.duracion > 0) append(tiempo(cancion.duracion)).append(" · ")
+                                    if (orden == 3) append("$veces veces · ")
+                                    append(cancion.artista)
+                                }
+                                Text(detalle, color = Gris, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            val favorita = cancion.uri in favoritas
+                            Text(
+                                if (favorita) "★" else "☆",
+                                Modifier.clickable { alternarFavorita(cancion.uri) }.padding(8.dp),
+                                color = if (favorita) Acento else Gris, fontSize = 22.sp
+                            )
+                            Box {
+                                TextButton(onClick = { menu = true }) { Text("⋮", color = Texto, fontSize = 22.sp) }
+                                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                    DropdownMenuItem(text = { Text("Editar nombre y artista") },
+                                        onClick = { menu = false; editando = cancion })
+                                    DropdownMenuItem(text = { Text("Añadir a una lista") },
+                                        onClick = { menu = false; paraLista = setOf(cancion.uri) })
+                                    if (filtro in listas) {
+                                        DropdownMenuItem(text = { Text("Sacar de esta lista") },
+                                            onClick = { menu = false; sacarDeLista(setOf(cancion.uri)) })
+                                    }
+                                    DropdownMenuItem(text = { Text("Elegir carátula") }, onClick = {
+                                        menu = false
+                                        destinoCaratula = cancion.uri
+                                        elegirImagen.launch(arrayOf("image/*"))
+                                    })
+                                    DropdownMenuItem(text = { Text("Seleccionar varias") },
+                                        onClick = { menu = false; marcarSeleccion(cancion.uri) })
+                                    DropdownMenuItem(text = { Text("Quitar de My Music") },
+                                        onClick = { menu = false; quitando = cancion })
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            if (actual != null) {
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    Modifier.fillMaxWidth()
-                        .background(Panel, RoundedCornerShape(Tema.esquina))
-                        .neon(Acento, Tema.esquina)
-                        .clickable { vistaInicial = "Disco"; abierto = true }
-                        .padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                // ---- Mini reproductor ----
+                AnimatedVisibility(
+                    visible = actual != null,
+                    enter = slideInVertically(tween(300)) { it } + fadeIn(tween(300)),
+                    exit = slideOutVertically(tween(200)) { it } + fadeOut(tween(200))
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(actual.titulo, color = Texto, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("Toca para abrir el reproductor", color = Gris, fontSize = 12.sp)
+                    if (actual != null) {
+                        val fraccion = if (estado.duracion > 0) (estado.posicion.toFloat() / estado.duracion).coerceIn(0f, 1f) else 0f
+                        Column(Modifier.padding(top = 8.dp, bottom = 10.dp)) {
+                            Column(
+                                Modifier.fillMaxWidth().neon(Acento, Tema.esquina).clip(forma).background(Panel)
+                                    .clickable { vistaInicial = "Disco"; abierto = true }
+                            ) {
+                                Box(Modifier.fillMaxWidth().height(3.dp).background(Principal.copy(alpha = 0.15f))) {
+                                    Box(Modifier.fillMaxWidth(fraccion).fillMaxHeight().background(Acento))
+                                }
+                                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Miniatura(biblioteca, actual.uri)
+                                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                                        Text(actual.titulo, color = Texto, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(actual.artista, color = Gris, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    BotonRedondo(Icono.ANTERIOR, 40.dp) { control?.seekToPrevious() }
+                                    Spacer(Modifier.width(6.dp))
+                                    BotonRedondo(if (estado.sonando) Icono.PAUSA else Icono.PLAY, 48.dp) {
+                                        control?.let { if (it.isPlaying) it.pause() else it.play() }
+                                    }
+                                    Spacer(Modifier.width(6.dp))
+                                    BotonRedondo(Icono.SIGUIENTE, 40.dp) { control?.seekToNext() }
+                                }
+                            }
+                        }
                     }
-                    BotonRedondo(if (estado.sonando) Icono.PAUSA else Icono.PLAY, 48.dp) {
-                        control?.let { if (it.isPlaying) it.pause() else it.play() }
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    BotonRedondo(Icono.SIGUIENTE, 48.dp) { control?.seekToNext() }
                 }
             }
         }
@@ -437,23 +523,28 @@ private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
             title = { Text("Elige tu estilo") },
             text = {
                 Column(
-                    Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()).padding(6.dp),
+                    Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()).padding(6.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Tema.estilos.forEachIndexed { i, opcion ->
+                        val elegido = Tema.indice == i
                         Row(
                             Modifier.fillMaxWidth()
-                                .background(Panel, RoundedCornerShape(Tema.esquina))
-                                .neon(opcion.principal, Tema.esquina)
+                                .neon(if (elegido) opcion.acento else opcion.principal.copy(alpha = 0.6f), opcion.esquina, if (elegido) 2.dp else 1.dp)
+                                .clip(RoundedCornerShape(opcion.esquina))
+                                .background(Brush.linearGradient(listOf(opcion.panel, opcion.fondo)))
                                 .clickable { Tema.indice = i; biblioteca.estilo = i; MiWidget.actualizar(context) }
-                                .padding(16.dp),
+                                .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(opcion.nombre, Modifier.weight(1f), color = Texto)
+                            Column(Modifier.weight(1f)) {
+                                Text(opcion.nombre, color = opcion.texto, fontFamily = opcion.fuente, fontWeight = FontWeight.Bold)
+                                Text(opcion.descripcion, color = opcion.gris, fontFamily = opcion.fuente, fontSize = 12.sp)
+                            }
                             Box(Modifier.size(18.dp).background(opcion.principal, CircleShape))
                             Spacer(Modifier.width(6.dp))
                             Box(Modifier.size(18.dp).background(opcion.acento, CircleShape))
-                            Text(if (Tema.indice == i) "  ✓" else "     ", color = Texto)
+                            Text(if (elegido) "  ✓" else "     ", color = opcion.acento)
                         }
                     }
                 }
