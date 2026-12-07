@@ -21,6 +21,9 @@ data class Cancion(val uri: String, val titulo: String, val artista: String, val
 /** Sube cuando entra una canción nueva a la biblioteca desde otra pantalla (por ejemplo, una copia mejorada). */
 object Cambios {
     var version by mutableStateOf(0)
+
+    /** Sube cuando hay que volver a buscar música nueva (al abrir la app o cuando el teléfono avisa). */
+    var visita by mutableStateOf(0)
 }
 
 /** Cambia cuando se elige una carátula, para volver a dibujarla. */

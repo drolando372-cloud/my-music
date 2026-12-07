@@ -230,11 +230,11 @@ fun PanelRestore(cancion: Cancion, biblioteca: Biblioteca) {
 
 /** Pantalla completa: revisa toda la biblioteca y abre el diagnóstico de cada canción. */
 @Composable
-fun PantallaRestore(canciones: List<Cancion>, biblioteca: Biblioteca, alCerrar: () -> Unit) {
+fun PantallaRestore(canciones: List<Cancion>, biblioteca: Biblioteca, inicial: Cancion? = null, alCerrar: () -> Unit) {
     val context = LocalContext.current
     val motor = remember { Restaurar(context.applicationContext) }
     val visibles = canciones.filter { !it.titulo.startsWith(".trashed-") }
-    var elegida by remember { mutableStateOf<Cancion?>(null) }
+    var elegida by remember { mutableStateOf<Cancion?>(inicial) }
     var escaneando by remember { mutableStateOf(false) }
     var avance by remember { mutableStateOf(0f) }
     var resumenes by remember { mutableStateOf(visibles.associate { it.uri to motor.resumen(it.uri) }) }

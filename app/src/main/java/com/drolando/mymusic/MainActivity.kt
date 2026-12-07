@@ -3,6 +3,10 @@ package com.drolando.mymusic
 import android.content.ComponentName
 import android.os.Bundle
 import android.widget.Toast
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -106,8 +110,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Cuando el teléfono avisa que hay música nueva, se espera un par de segundos y se busca.
+    private val manejador = Handler(Looper.getMainLooper())
+    private val avisar = Runnable { Cambios.visita++ }
+    private val observador = object : ContentObserver(manejador) {
+        override fun onChange(selfChange: Boolean) {
+            manejador.removeCallbacks(avisar)
+            manejador.postDelayed(avisar, 2000)
+        }
+    }
+
     override fun onStart() {
         super.onStart()
+        Cambios.visita++
+        contentResolver.registerContentObserver(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, true, observador)
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         val nuevo = MediaController.Builder(this, token).buildAsync()
         futuro = nuevo
@@ -115,6 +131,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        contentResolver.unregisterContentObserver(observador)
+        manejador.removeCallbacks(avisar)
         control = null
         futuro?.let { MediaController.releaseFuture(it) }
         super.onStop()
@@ -175,10 +193,87 @@ private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
     var favoritas by remember { mutableStateOf(biblioteca.favoritas) }
     var ajustes by remember { mutableStateOf(false) }
     var restaurar by remember { mutableStateOf(false) }
+    var restaurarCon by remember { mutableStateOf<Cancion?>(null) }
+    var pantallaAjustes by remember { mutableStateOf(false) }
+    val escaner = remember { Escaner(context.applicationContext) }
+    var autoOn by remember { mutableStateOf(escaner.activado) }
+    var permiso by remember { mutableStateOf(escaner.tienePermiso()) }
+    var zona by remember { mutableIntStateOf(escaner.zona) }
+    var buscando by remember { mutableStateOf(false) }
+    var recien by remember { mutableStateOf(emptySet<String>()) }
+    var ocultasN by remember { mutableIntStateOf(escaner.ocultas.count { it.startsWith("content://") }) }
     val lista = rememberLazyListState()
 
     // Una copia mejorada (u otra pantalla) añadió canciones: se vuelve a leer la biblioteca.
     LaunchedEffect(Cambios.version) { if (Cambios.version > 0) canciones = biblioteca.cargar() }
+
+    // Agregar solas las canciones nuevas del teléfono (y quitar las que ya no existen).
+    suspend fun buscarNuevas() {
+        if (autoOn != true || !escaner.tienePermiso()) return
+        buscando = true
+        val h = withContext(Dispatchers.IO) { runCatching { escaner.buscar(canciones) }.getOrNull() }
+        buscando = false
+        if (h == null) return
+        if (h.nuevas.isNotEmpty() || h.perdidas.isNotEmpty()) {
+            canciones = (canciones.filterNot { it.uri in h.perdidas } + h.nuevas).distinctBy { it.uri }
+            biblioteca.guardar(canciones)
+            h.perdidas.forEach { biblioteca.olvidar(it) }
+        }
+        if (h.nuevas.isNotEmpty()) {
+            recien = recien + h.nuevas.map { it.uri }
+            val n = h.nuevas.size
+            Toast.makeText(context, if (n == 1) "Se agregó 1 canción nueva" else "Se agregaron $n canciones nuevas", Toast.LENGTH_SHORT).show()
+        }
+    }
+    LaunchedEffect(Cambios.visita, autoOn, permiso) { buscarNuevas() }
+
+    val pedirPermiso = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        permiso = ok
+        escaner.activado = ok
+        autoOn = ok
+        if (!ok) Toast.makeText(context, "Sin el permiso de audio no puedo buscar tu música. Puedes dárselo en los ajustes del teléfono.", Toast.LENGTH_LONG).show()
+    }
+    fun activarAuto() {
+        if (escaner.tienePermiso()) {
+            permiso = true
+            escaner.activado = true
+            autoOn = true
+        } else pedirPermiso.launch(escaner.permiso())
+    }
+    fun desactivarAuto() {
+        escaner.activado = false
+        autoOn = false
+    }
+
+    // Cola: reproducir a continuación o al final
+    fun encolar(cancion: Cancion, siguiente: Boolean) {
+        val c = control ?: return
+        if (c.mediaItemCount == 0) {
+            c.setMediaItems(listOf(elemento(cancion)), 0, 0L)
+            c.prepare()
+            c.play()
+            return
+        }
+        if (c.currentMediaItem?.mediaId == cancion.uri) {
+            Toast.makeText(context, "Esa canción ya está sonando", Toast.LENGTH_SHORT).show()
+            return
+        }
+        posicionEnCola(c, cancion.uri)?.let { c.removeMediaItem(it) }
+        val lugar = if (siguiente) c.currentMediaItemIndex + 1 else c.mediaItemCount
+        c.addMediaItem(lugar, elemento(cancion))
+        Toast.makeText(context, if (siguiente) "Sonará a continuación" else "Añadida a la cola", Toast.LENGTH_SHORT).show()
+    }
+
+    fun compartir(cancion: Cancion) {
+        runCatching {
+            val intento = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                type = "audio/*"
+                putExtra(android.content.Intent.EXTRA_STREAM, android.net.Uri.parse(cancion.uri))
+                addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            context.startActivity(android.content.Intent.createChooser(intento, "Compartir canción"))
+        }
+    }
 
     // Las canciones nuevas y las antiguas sin duración se miden en segundo plano.
     LaunchedEffect(Unit) {
@@ -256,6 +351,8 @@ private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
     }
 
     fun quitar(uris: Set<String>) {
+        escaner.ocultar(uris)
+        ocultasN = escaner.ocultas.count { it.startsWith("content://") }
         uris.forEach { uri ->
             control?.let { c -> posicionEnCola(c, uri)?.let { c.removeMediaItem(it) } }
             biblioteca.olvidar(uri)
@@ -301,6 +398,7 @@ private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
     val actual = canciones.firstOrNull { it.uri == estado.actual }
     val destino = when {
         restaurar -> 2
+        pantallaAjustes -> 3
         abierto && actual != null -> 1
         else -> 0
     }
@@ -317,7 +415,29 @@ private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
         label = "pantallas"
     ) { pantalla ->
         if (pantalla == 2) {
-            PantallaRestore(canciones, biblioteca) { restaurar = false }
+            PantallaRestore(canciones, biblioteca, restaurarCon) { restaurar = false; restaurarCon = null }
+        } else if (pantalla == 3) {
+            PantallaAjustes(
+                activo = autoOn == true && escaner.tienePermiso(),
+                faltaPermiso = autoOn == true && !escaner.tienePermiso(),
+                zona = zona, buscando = buscando, ocultas = ocultasN, ultima = escaner.ultima,
+                alActivar = { activarAuto() },
+                alDesactivar = { desactivarAuto() },
+                alZona = { zona = it; escaner.zona = it; Cambios.visita++ },
+                alBuscar = { Cambios.visita++ },
+                alMostrarOcultas = { escaner.ocultas = emptySet(); ocultasN = 0; Cambios.visita++ },
+                alEstilo = { ajustes = true },
+                alTemporizador = { temporizador = true },
+                alRestore = { restaurarCon = null; pantallaAjustes = false; restaurar = true },
+                alLaboratorio = {
+                    if (actual != null) {
+                        vistaInicial = "Lab"
+                        pantallaAjustes = false
+                        abierto = true
+                    } else Toast.makeText(context, "Pon una canción para entrar al laboratorio", Toast.LENGTH_SHORT).show()
+                },
+                alCerrar = { pantallaAjustes = false }
+            )
         } else if (pantalla == 1 && actual != null) {
             Reproductor(biblioteca, control, actual, estado, vistaInicial) { abierto = false }
         } else {
@@ -331,11 +451,26 @@ private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
                             style = TextStyle(color = Texto, fontSize = 32.sp, fontWeight = FontWeight.Bold,
                                 shadow = Shadow(color = Acento, blurRadius = 30f))
                         )
-                        Text("${Tema.actual.etiqueta}  ·  ${visibles.size} canciones", color = Gris, fontSize = 12.sp)
+                        Text("${Tema.actual.etiqueta}  ·  ${visibles.size} canciones" + if (buscando) "  ·  buscando…" else "", color = Gris, fontSize = 12.sp)
                     }
                     Chip("⏾", Temporizador.activo) { temporizador = true }
                     Spacer(Modifier.width(4.dp))
                     Chip("🎨") { ajustes = true }
+                    Spacer(Modifier.width(4.dp))
+                    Chip("⚙") { pantallaAjustes = true }
+                }
+                if (autoOn == null) {
+                    Tarjeta(Modifier.padding(bottom = 8.dp), resaltada = true) {
+                        Text("✨ Agregar canciones solas", color = Texto, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Lo que descargues o copies a Música y Descargas aparecerá aquí sin que hagas nada.",
+                            color = Gris, fontSize = 13.sp, modifier = Modifier.padding(vertical = 4.dp)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            BotonAccion("Activar", Modifier.weight(1f)) { activarAuto() }
+                            Chip("Ahora no") { desactivarAuto() }
+                        }
+                    }
                 }
                 OutlinedTextField(
                     busqueda, { busqueda = it }, Modifier.fillMaxWidth(), singleLine = true,
@@ -392,13 +527,14 @@ private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
                             if (i >= 0) tareas.launch { lista.animateScrollToItem(i) }
                         }
                         Chip("+ Agregar") { elegir.launch(arrayOf("audio/*")) }
+                        if (autoOn == true) Chip(if (buscando) "⟳ Buscando…" else "⟳ Buscar nuevas") { Cambios.visita++ }
                         Chip("⚗ Laboratorio") {
                             if (actual != null) {
                                 vistaInicial = "Lab"
                                 abierto = true
                             } else Toast.makeText(context, "Pon una canción para entrar al laboratorio", Toast.LENGTH_SHORT).show()
                         }
-                        Chip("✦ Audio Restore", true) { restaurar = true }
+                        Chip("✦ Audio Restore", true) { restaurarCon = null; restaurar = true }
                         if (filtro in listas) Chip("Eliminar lista", true) { borrarLista = true }
                     }
                 }
@@ -437,7 +573,11 @@ private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
                                         BarrasMini(estado.sonando)
                                         Spacer(Modifier.width(6.dp))
                                     }
-                                    Text(cancion.titulo, color = if (activa) Principal else Texto, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(cancion.titulo, Modifier.weight(1f, fill = false), color = if (activa) Principal else Texto, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    if (cancion.uri in recien) {
+                                        Spacer(Modifier.width(6.dp))
+                                        Insignia("NUEVA", Acento)
+                                    }
                                 }
                                 val veces = conteos[cancion.uri] ?: 0
                                 val detalle = buildString {
@@ -456,19 +596,30 @@ private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
                             Box {
                                 TextButton(onClick = { menu = true }) { Text("⋮", color = Texto, fontSize = 22.sp) }
                                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                    DropdownMenuItem(text = { Text("Editar nombre y artista") },
-                                        onClick = { menu = false; editando = cancion })
+                                    DropdownMenuItem(text = { Text("▶  Reproducir a continuación") },
+                                        onClick = { menu = false; encolar(cancion, true) })
+                                    DropdownMenuItem(text = { Text("☰  Añadir a la cola") },
+                                        onClick = { menu = false; encolar(cancion, false) })
+                                    HorizontalDivider(color = Principal.copy(alpha = 0.2f))
                                     DropdownMenuItem(text = { Text("Añadir a una lista") },
                                         onClick = { menu = false; paraLista = setOf(cancion.uri) })
                                     if (filtro in listas) {
                                         DropdownMenuItem(text = { Text("Sacar de esta lista") },
                                             onClick = { menu = false; sacarDeLista(setOf(cancion.uri)) })
                                     }
+                                    DropdownMenuItem(text = { Text("Editar nombre y artista") },
+                                        onClick = { menu = false; editando = cancion })
                                     DropdownMenuItem(text = { Text("Elegir carátula") }, onClick = {
                                         menu = false
                                         destinoCaratula = cancion.uri
                                         elegirImagen.launch(arrayOf("image/*"))
                                     })
+                                    HorizontalDivider(color = Principal.copy(alpha = 0.2f))
+                                    DropdownMenuItem(text = { Text("✦  Analizar calidad") },
+                                        onClick = { menu = false; restaurarCon = cancion; restaurar = true })
+                                    DropdownMenuItem(text = { Text("Compartir") },
+                                        onClick = { menu = false; compartir(cancion) })
+                                    HorizontalDivider(color = Principal.copy(alpha = 0.2f))
                                     DropdownMenuItem(text = { Text("Seleccionar varias") },
                                         onClick = { menu = false; marcarSeleccion(cancion.uri) })
                                     DropdownMenuItem(text = { Text("Quitar de My Music") },
