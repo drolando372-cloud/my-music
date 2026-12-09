@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val biblioteca = Biblioteca(applicationContext)
+        Errores.instalar(applicationContext)
         biblioteca.limpiarAntiguas()
         Tema.indice = biblioteca.estilo.coerceIn(0, Tema.estilos.lastIndex)
         MiWidget.actualizar(applicationContext)
@@ -171,6 +172,16 @@ private fun total(ms: Long): String {
 private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
     var canciones by remember { mutableStateOf(biblioteca.cargar()) }
     var abierto by remember { mutableStateOf(false) }
+    val contextoError = LocalContext.current
+    var errorPrevio by remember { mutableStateOf(Errores.pendiente(contextoError)) }
+    errorPrevio?.let { texto ->
+        AlertDialog(
+            onDismissRequest = { Errores.borrar(contextoError); errorPrevio = null },
+            title = { Text("La app se cerró la vez pasada") },
+            text = { Text(texto.take(900), fontSize = 10.sp, modifier = Modifier.verticalScroll(rememberScrollState())) },
+            confirmButton = { TextButton(onClick = { Errores.borrar(contextoError); errorPrevio = null }) { Text("Entendido") } }
+        )
+    }
     var vistaInicial by remember { mutableStateOf("Disco") }
     var editando by remember { mutableStateOf<Cancion?>(null) }
     var quitando by remember { mutableStateOf<Cancion?>(null) }

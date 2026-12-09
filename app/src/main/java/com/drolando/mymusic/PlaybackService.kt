@@ -78,6 +78,22 @@ class PlaybackService : MediaSessionService() {
         Efectos.realzar(if (db > 0) (db * 100).toInt() else 0)
     }
 
+    private var fallos = 0
+    private var colaMezclada = ""
+
+    /** Mezcla nueva y bien aleatoria cada vez que se activa el aleatorio o cambia la cola. */
+    private fun mezclar(forzar: Boolean) {
+        if (!player.shuffleModeEnabled) {
+            colaMezclada = ""
+            return
+        }
+        val cola = (0 until player.mediaItemCount).joinToString("|") { player.getMediaItemAt(it).mediaId }
+        if (!forzar && cola == colaMezclada) return
+        colaMezclada = cola
+        player.setShuffleOrder(androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder(
+            player.mediaItemCount, System.nanoTime()))
+    }
+
     private fun revisarTemporizador() {
         player.pauseAtEndOfMediaItems = Temporizador.alTerminarCancion
         if (Temporizador.fin > 0L && SystemClock.elapsedRealtime() >= Temporizador.fin) {
@@ -88,6 +104,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        Errores.instalar(applicationContext)
         biblioteca = Biblioteca(applicationContext)
         volumen = Volumen(applicationContext)
         val audio = AudioAttributes.Builder()
@@ -95,7 +112,7 @@ class PlaybackService : MediaSessionService() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
         player = ExoPlayer.Builder(this)
-            .setAudioAttributes(audio, true)      // pausa si entra una llamada
+            .setAudioAttributes(audio, false)     // la música sigue sonando durante llamadas de WhatsApp
             .setHandleAudioBecomingNoisy(true)    // pausa al quitar audífonos
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
@@ -121,6 +138,32 @@ class PlaybackService : MediaSessionService() {
                 }
             }
 
+            override fun onShuffleModeEnabledChanged(activado: Boolean) = mezclar(true)
+
+            override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) = mezclar(false)
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) fallos = 0
+            }
+
+            override fun onPlaybackStateChanged(estado: Int) {
+                // Con aleatorio, al acabar la cola sigue con otra mezcla en vez de quedarse quieta.
+                if (estado == Player.STATE_ENDED && player.shuffleModeEnabled && player.mediaItemCount > 0) {
+                    mezclar(true)
+                    avanzar(player)
+                    player.play()
+                }
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                // Un archivo que falla no debe detener toda la música.
+                if (player.mediaItemCount > 1 && ++fallos < player.mediaItemCount) {
+                    avanzar(player)
+                    player.prepare()
+                    player.play()
+                }
+            }
+
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
                 if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) Temporizador.cancelar()
             }
@@ -140,7 +183,7 @@ class PlaybackService : MediaSessionService() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        session = MediaSession.Builder(this, player)
+        session = MediaSession.Builder(this, Botones(player))
             .setSessionActivity(abrirApp)
             .setCallback(object : MediaSession.Callback {
                 override fun onAddMediaItems(
@@ -210,4 +253,29 @@ class PlaybackService : MediaSessionService() {
         Efectos.liberar()
         super.onDestroy()
     }
+}
+
+/** Pasa a la siguiente canción; si era la última, da la vuelta en vez de quedarse sin hacer nada. */
+internal fun avanzar(p: Player) {
+    if (p.hasNextMediaItem()) p.seekToNextMediaItem()
+    else if (p.mediaItemCount > 0) p.seekTo(if (p.shuffleModeEnabled) (0 until p.mediaItemCount).random() else 0, 0L)
+}
+
+/** Hace que los botones de audífonos, casco y notificación siempre puedan siguiente / anterior. */
+private class Botones(p: Player) : androidx.media3.common.ForwardingPlayer(p) {
+    private val siempre = intArrayOf(
+        Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+        Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM
+    )
+
+    override fun getAvailableCommands(): Player.Commands {
+        val b = super.getAvailableCommands().buildUpon()
+        siempre.forEach { b.add(it) }
+        return b.build()
+    }
+
+    override fun isCommandAvailable(command: Int) = command in siempre || super.isCommandAvailable(command)
+    override fun hasNextMediaItem() = wrappedPlayer.mediaItemCount > 0
+    override fun seekToNext() = avanzar(wrappedPlayer)
+    override fun seekToNextMediaItem() = avanzar(wrappedPlayer)
 }

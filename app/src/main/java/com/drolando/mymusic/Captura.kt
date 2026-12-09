@@ -20,10 +20,22 @@ fun capturarAudio(sonando: Boolean, nivelReal: Boolean = false): Senal? {
     val pedir = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { permiso = it }
     LaunchedEffect(Unit) { if (!permiso) pedir.launch(Manifest.permission.RECORD_AUDIO) }
 
+    // El analizador solo trabaja con la pantalla a la vista.
+    val dueno = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    var visible by remember { mutableStateOf(dueno.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) }
+    DisposableEffect(dueno) {
+        val oyente = androidx.lifecycle.LifecycleEventObserver { _, evento ->
+            if (evento == androidx.lifecycle.Lifecycle.Event.ON_START) visible = true
+            if (evento == androidx.lifecycle.Lifecycle.Event.ON_STOP) visible = false
+        }
+        dueno.lifecycle.addObserver(oyente)
+        onDispose { dueno.lifecycle.removeObserver(oyente) }
+    }
+
     var senal by remember { mutableStateOf<Senal?>(null) }
-    DisposableEffect(permiso, sonando, nivelReal) {
+    DisposableEffect(permiso, sonando, nivelReal, visible) {
         var visor: Visualizer? = null
-        if (permiso && sonando) {
+        if (permiso && sonando && visible) {
             runCatching {
                 val nuevo = Visualizer(Efectos.sesion)
                 visor = nuevo
