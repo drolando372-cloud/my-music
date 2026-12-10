@@ -620,7 +620,7 @@ class Restaurar(private val context: Context) {
                 put(MediaStore.Audio.Media.MIME_TYPE, mime)
                 put(MediaStore.Audio.Media.TITLE, titulo)
                 put(MediaStore.Audio.Media.ARTIST, artista)
-                put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/My Music")
+                put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/Resonancia")
                 put(MediaStore.Audio.Media.IS_PENDING, 1)
             }
             val u = resolver.insert(MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), valores)

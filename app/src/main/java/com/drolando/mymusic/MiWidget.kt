@@ -20,15 +20,18 @@ class MiWidget : AppWidgetProvider() {
     companion object {
         private val FONDOS = intArrayOf(
             R.drawable.widget_fondo_0, R.drawable.widget_fondo_1, R.drawable.widget_fondo_2,
-            R.drawable.widget_fondo_3, R.drawable.widget_fondo_4, R.drawable.widget_fondo_5
+            R.drawable.widget_fondo_3, R.drawable.widget_fondo_4, R.drawable.widget_fondo_5,
+            R.drawable.widget_fondo_6, R.drawable.widget_fondo_7, R.drawable.widget_fondo_8
         )
         private val BOTONES = intArrayOf(
             R.drawable.widget_play_0, R.drawable.widget_play_1, R.drawable.widget_play_2,
-            R.drawable.widget_play_3, R.drawable.widget_play_4, R.drawable.widget_play_5
+            R.drawable.widget_play_3, R.drawable.widget_play_4, R.drawable.widget_play_5,
+            R.drawable.widget_play_6, R.drawable.widget_play_7, R.drawable.widget_play_8
         )
         private val MARCOS = intArrayOf(
             R.drawable.widget_marco_0, R.drawable.widget_marco_1, R.drawable.widget_marco_2,
-            R.drawable.widget_marco_3, R.drawable.widget_marco_4, R.drawable.widget_marco_5
+            R.drawable.widget_marco_3, R.drawable.widget_marco_4, R.drawable.widget_marco_5,
+            R.drawable.widget_marco_6, R.drawable.widget_marco_7, R.drawable.widget_marco_8
         )
 
         // La carátula solo se vuelve a leer cuando cambia la canción.
@@ -72,7 +75,7 @@ class MiWidget : AppWidgetProvider() {
 
             // Textos
             vistas.setTextViewText(R.id.etiqueta, "${e.etiqueta} ▸ ${if (sonando) "SONANDO" else "EN PAUSA"}")
-            vistas.setTextViewText(R.id.titulo, titulo ?: "My Music")
+            vistas.setTextViewText(R.id.titulo, titulo ?: "Resonancia")
             vistas.setTextViewText(R.id.artista, sesion.getString("artista", null) ?: "Toca para elegir música")
             vistas.setImageViewResource(R.id.play, if (sonando) R.drawable.ic_pausa else R.drawable.ic_play)
 

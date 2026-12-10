@@ -186,6 +186,16 @@ class PlaybackService : MediaSessionService() {
         session = MediaSession.Builder(this, Botones(player))
             .setSessionActivity(abrirApp)
             .setCallback(object : MediaSession.Callback {
+                // Play desde audífonos o casco con la app cerrada: retoma la última cola y posición.
+                override fun onPlaybackResumption(
+                    mediaSession: MediaSession,
+                    controller: MediaSession.ControllerInfo
+                ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+                    val r = leerSesion()
+                        ?: return Futures.immediateFailedFuture(UnsupportedOperationException("sin cola"))
+                    return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(r.first, r.second, r.third))
+                }
+
                 override fun onAddMediaItems(
                     mediaSession: MediaSession,
                     controller: MediaSession.ControllerInfo,
@@ -216,6 +226,23 @@ class PlaybackService : MediaSessionService() {
             .apply()
         MiWidget.actualizar(this)
     }
+
+    /** Cola, índice y posición guardados; null si no hay nada que retomar. */
+    private fun leerSesion(): Triple<List<MediaItem>, Int, Long>? = runCatching {
+        val p = preferencias()
+        val cola = JSONArray(p.getString("cola", "[]"))
+        val porUri = Biblioteca(applicationContext).cargar().associateBy { it.uri }
+        val actual = cola.optString(p.getInt("indice", 0))
+        val canciones = List(cola.length()) { cola.getString(it) }.mapNotNull { porUri[it] }
+        if (canciones.isEmpty()) return@runCatching null
+        val elementos = canciones.map {
+            MediaItem.Builder().setMediaId(it.uri).setUri(it.uri)
+                .setMediaMetadata(MediaMetadata.Builder().setTitle(it.titulo).setArtist(it.artista).build())
+                .build()
+        }
+        val indice = canciones.indexOfFirst { it.uri == actual }
+        Triple(elementos, indice.coerceAtLeast(0), if (indice >= 0) p.getLong("posicion", 0L) else 0L)
+    }.getOrNull()
 
     /** Deja lista, en pausa, la canción y el minuto donde ibas. */
     private fun restaurarSesion() {

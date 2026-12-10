@@ -82,6 +82,9 @@ fun ArteTema(sonando: Boolean, senal: Senal?, fase: Float, caratula: android.gra
                         Arte.SONAR -> sonar(tiempo, niveles, fuerza, reposo)
                         Arte.PAISAJE -> { paisaje(tiempo, niveles, fuerza); barrido(tiempo, Principal) }
                         Arte.CINTA -> cinta(tiempo, fuerza, reposo)
+                        Arte.ONDAS -> ondas(tiempo, niveles, fuerza, reposo)
+                        Arte.ATARDECER -> atardecer(tiempo, fuerza, reposo)
+                        Arte.ESPECTRO -> espectro(niveles, reposo)
                         Arte.VINILO -> {}
                     }
                 }
@@ -362,5 +365,71 @@ private fun DrawScope.cinta(tiempo: Float, fuerza: Float, reposo: Float) {
         val a = (-140f + 100f * nivel) * PI.toFloat() / 180
         drawLine(Color(0xFF1A1208), eje, eje + Offset(cos(a), sin(a)) * largo, 2.dp.toPx())
         drawCircle(Color(0xFF1A1208), 4.dp.toPx(), eje)
+    }
+}
+
+/** Cintas de luz que ondulan, más rápidas y altas con la música. */
+private fun DrawScope.ondas(tiempo: Float, niveles: FloatArray, fuerza: Float, reposo: Float) {
+    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Principal.copy(alpha = 0.10f)), 0f, size.height))
+    for (i in 0 until 30) {
+        val b = 0.35f + 0.65f * abs(sin(tiempo * 0.8f + i * 1.7f + reposo))
+        drawCircle(Texto.copy(alpha = b * 0.6f), size.width * 0.004f,
+            Offset((i * 37 % 100) / 100f * size.width, (i * 53 % 55) / 100f * size.height))
+    }
+    for (c in 0 until 4) {
+        val camino = Path()
+        val base = size.height * (0.38f + c * 0.11f)
+        val pasos = 48
+        for (p in 0..pasos) {
+            val x = size.width * p / pasos
+            val nivel = niveles[(p * (niveles.size - 1)) / pasos]
+            val y = base + sin(p * 0.22f + tiempo * (0.9f + c * 0.25f) + c) * size.height * (0.035f + 0.06f * fuerza) -
+                nivel * size.height * 0.10f
+            if (p == 0) camino.moveTo(x, y) else camino.lineTo(x, y)
+        }
+        val color = if (c % 2 == 0) Principal else Acento
+        drawPath(camino, color.copy(alpha = 0.18f), style = Stroke(size.width * 0.05f, cap = StrokeCap.Round))
+        drawPath(camino, color.copy(alpha = 0.9f), style = Stroke(size.width * 0.012f, cap = StrokeCap.Round))
+    }
+}
+
+/** Sol retro con franjas y un suelo de rejilla que avanza hacia ti. */
+private fun DrawScope.atardecer(tiempo: Float, fuerza: Float, reposo: Float) {
+    val horizonte = size.height * 0.58f
+    val r = size.width * (0.22f + 0.02f * fuerza + 0.005f * sin(reposo))
+    val centro = Offset(size.width / 2, horizonte - r * 0.55f)
+    drawRect(Brush.verticalGradient(listOf(Color.Transparent, Acento.copy(alpha = 0.12f)), 0f, horizonte))
+    drawCircle(Brush.verticalGradient(listOf(Acento, Principal), centro.y - r, centro.y + r), r, centro)
+    // franjas que "cortan" el sol, cada vez más gruesas hacia abajo
+    for (i in 0 until 6) {
+        val y = centro.y + r * (0.05f + i * 0.17f)
+        drawRect(Negro, Offset(centro.x - r, y), Size(r * 2, r * (0.02f + 0.022f * i)))
+    }
+    drawRect(Negro, Offset(0f, horizonte), Size(size.width, size.height - horizonte))
+    drawLine(Principal, Offset(0f, horizonte), Offset(size.width, horizonte), size.width * 0.006f)
+    // rejilla en perspectiva
+    for (i in -8..8) {
+        drawLine(Principal.copy(alpha = 0.55f), Offset(size.width / 2 + i * size.width * 0.03f, horizonte),
+            Offset(size.width / 2 + i * size.width * 0.2f, size.height), size.width * 0.003f)
+    }
+    for (k in 0 until 7) {
+        val t = ((k + (tiempo * (0.5f + fuerza)) % 1f) / 7f)
+        val y = horizonte + (size.height - horizonte) * t * t
+        drawLine(Principal.copy(alpha = 0.15f + 0.5f * t), Offset(0f, y), Offset(size.width, y), size.width * 0.003f)
+    }
+}
+
+/** Barras espejo en blanco y gris, con un pico que cae despacio. */
+private fun DrawScope.espectro(niveles: FloatArray, reposo: Float) {
+    val medio = size.height * 0.5f
+    val ancho = size.width / niveles.size
+    drawLine(Gris.copy(alpha = 0.4f), Offset(0f, medio), Offset(size.width, medio), 1f)
+    niveles.forEachIndexed { i, n ->
+        val h = size.height * 0.4f * n
+        val x = i * ancho + ancho * 0.15f
+        val color = if (i % 3 == 0) Acento else Principal
+        drawRoundRect(color, Offset(x, medio - h), Size(ancho * 0.7f, h), androidx.compose.ui.geometry.CornerRadius(ancho * 0.3f))
+        drawRoundRect(color.copy(alpha = 0.3f), Offset(x, medio), Size(ancho * 0.7f, h * 0.6f), androidx.compose.ui.geometry.CornerRadius(ancho * 0.3f))
+        drawRect(Texto.copy(alpha = 0.8f), Offset(x, medio - h - size.height * 0.02f - 2f * abs(sin(reposo + i))), Size(ancho * 0.7f, size.height * 0.006f))
     }
 }

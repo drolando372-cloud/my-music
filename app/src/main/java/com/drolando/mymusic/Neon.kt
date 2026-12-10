@@ -48,7 +48,7 @@ import kotlin.math.abs
 import kotlin.math.sin
 
 /** Dibujo principal del reproductor en cada tema. */
-enum class Arte { VINILO, ANTENA_ROJA, LLUVIA, SONAR, PAISAJE, ANTENA_AMBAR, CINTA }
+enum class Arte { VINILO, ANTENA_ROJA, LLUVIA, SONAR, PAISAJE, ANTENA_AMBAR, CINTA, ONDAS, ATARDECER, ESPECTRO }
 
 data class Estilo(
     val nombre: String,
@@ -88,7 +88,19 @@ object Tema {
         Estilo("Analógico vintage", Color(0xFFE6CF9A), Color(0xFFD9A45B), Arte.CINTA,
             Color(0xFF100D08), Color(0xFF1D1810), Color(0xFFF6ECD2), Color(0xFFA89A7C),
             esquina = 16.dp, fuente = FontFamily.Serif, etiqueta = "VINTAGE",
-            descripcion = "Casete con carretes, vúmetros y contador")
+            descripcion = "Casete con carretes, vúmetros y contador"),
+        Estilo("Aurora boreal", Color(0xFF5CFFC8), Color(0xFFB07CFF), Arte.ONDAS,
+            Color(0xFF030A12), Color(0xFF0A1622), Color(0xFFE6FFF6), Color(0xFF7FA8A0),
+            esquina = 20.dp, fuente = FontFamily.SansSerif, etiqueta = "AURORA",
+            descripcion = "Cintas de luz que ondulan con los graves"),
+        Estilo("Sintetizador 80s", Color(0xFFFF4FD8), Color(0xFFFFB13B), Arte.ATARDECER,
+            Color(0xFF0B0418), Color(0xFF150A2B), Color(0xFFFFE6FA), Color(0xFFA98BB8),
+            esquina = 12.dp, etiqueta = "SYNTH",
+            descripcion = "Sol retro y horizonte de rejilla en movimiento"),
+        Estilo("Espectro mono", Color(0xFFF2F2F2), Color(0xFF9AA0A6), Arte.ESPECTRO,
+            Color(0xFF050505), Color(0xFF101010), Color(0xFFFFFFFF), Color(0xFF8A8A8A),
+            esquina = 6.dp, fuente = FontFamily.SansSerif, etiqueta = "MONO",
+            descripcion = "Minimalista: barras espejo con picos que caen")
     )
     var indice by mutableStateOf(0)
     val actual get() = estilos[indice.coerceIn(0, estilos.lastIndex)]

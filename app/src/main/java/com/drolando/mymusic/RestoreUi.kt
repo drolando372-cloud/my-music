@@ -195,7 +195,7 @@ fun PanelRestore(cancion: Cancion, biblioteca: Biblioteca) {
             else "M4A ocupa poco; al ser con pérdida, usa WAV si quieres evitar otra compresión.",
             color = Gris, fontSize = 11.sp
         )
-        Text("La copia se guarda en Música/My Music y se añade a tu biblioteca. El archivo original no se modifica.",
+        Text("La copia se guarda en Música/Resonancia y se añade a tu biblioteca. El archivo original no se modifica.",
             color = Gris, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
         Spacer(Modifier.height(10.dp))
         if (exportando) {

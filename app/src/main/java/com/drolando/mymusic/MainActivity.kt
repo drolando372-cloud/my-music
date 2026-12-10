@@ -458,7 +458,7 @@ private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
                 Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "My Music",
+                            "Resonancia",
                             style = TextStyle(color = Texto, fontSize = 32.sp, fontWeight = FontWeight.Bold,
                                 shadow = Shadow(color = Acento, blurRadius = 30f))
                         )
@@ -633,7 +633,7 @@ private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
                                     HorizontalDivider(color = Principal.copy(alpha = 0.2f))
                                     DropdownMenuItem(text = { Text("Seleccionar varias") },
                                         onClick = { menu = false; marcarSeleccion(cancion.uri) })
-                                    DropdownMenuItem(text = { Text("Quitar de My Music") },
+                                    DropdownMenuItem(text = { Text("Quitar de Resonancia") },
                                         onClick = { menu = false; quitando = cancion })
                                 }
                             }
@@ -736,7 +736,7 @@ private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
     }
 
     if (borrarLista) {
-        Confirmar("¿Eliminar la lista $filtro?", "Las canciones siguen en My Music.", { borrarLista = false }) {
+        Confirmar("¿Eliminar la lista $filtro?", "Las canciones siguen en Resonancia.", { borrarLista = false }) {
             listas = listas - filtro
             biblioteca.guardarListas(listas)
             filtro = TODAS
@@ -745,7 +745,7 @@ private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
     }
 
     if (quitarVarias) {
-        Confirmar("¿Quitar ${seleccion.size} canciones?", "Se quitan de My Music. Los archivos siguen en tu celular.",
+        Confirmar("¿Quitar ${seleccion.size} canciones?", "Se quitan de Resonancia. Los archivos siguen en tu celular.",
             { quitarVarias = false }) {
             quitar(seleccion)
             seleccion = emptySet()
@@ -785,7 +785,7 @@ private fun Pantalla(biblioteca: Biblioteca, control: MediaController?) {
         AlertDialog(
             onDismissRequest = { quitando = null },
             title = { Text("¿Quitar canción?") },
-            text = { Text("${cancion.titulo}\n\nSe quita de My Music junto con su letra guardada. El archivo sigue en tu celular.") },
+            text = { Text("${cancion.titulo}\n\nSe quita de Resonancia junto con su letra guardada. El archivo sigue en tu celular.") },
             confirmButton = {
                 BotonTexto("Quitar", true) {
                     quitar(setOf(cancion.uri))

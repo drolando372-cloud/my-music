@@ -72,7 +72,7 @@ private fun Analizador(sonando: Boolean) {
     val senal = capturarAudio(sonando, nivelReal = true)
     if (senal == null) {
         Text(
-            if (sonando) "No hay señal. Revisa que la app tenga permiso de micrófono (Ajustes del celular > Apps > My Music > Permisos)."
+            if (sonando) "No hay señal. Revisa que la app tenga permiso de micrófono (Ajustes del celular > Apps > Resonancia > Permisos)."
             else "Dale play para analizar la canción.",
             color = Gris, modifier = Modifier.padding(8.dp)
         )

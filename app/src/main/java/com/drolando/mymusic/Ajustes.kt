@@ -90,7 +90,7 @@ fun PantallaAjustes(
                 }
             }
             Marco("Acerca de") {
-                Text("My Music 0.7", color = Texto, fontWeight = FontWeight.Bold)
+                Text("Resonancia 0.9", color = Texto, fontWeight = FontWeight.Bold)
                 Text("Sin anuncios y sin internet. Tus canciones nunca salen de tu teléfono.", color = Gris, fontSize = 12.sp)
             }
             Spacer(Modifier.height(16.dp))

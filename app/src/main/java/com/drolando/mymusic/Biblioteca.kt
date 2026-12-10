@@ -197,7 +197,7 @@ class Biblioteca(private val context: Context) {
     fun marca(uri: String): Long = marcas.getLong(uri, 0L)
     fun marcar(uri: String, ms: Long) = marcas.edit().putLong(uri, ms).apply()
 
-    /** Quita la canción de My Music. El archivo original no se toca. */
+    /** Quita la canción de Resonancia. El archivo original no se toca. */
     fun olvidar(uri: String) {
         runCatching {
             context.contentResolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
